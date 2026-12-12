@@ -1,0 +1,85 @@
+.direct-session-filter { flex: 0 0 28px; }
+.direct-session-filter:hover { color: var(--ink); background: var(--bg-subtle); }
+.direct-session-filter[aria-pressed="true"] { color: var(--ink); background: var(--bg-selected); }
+.sidebar-collapsed .thread-toolbar > .direct-session-filter { display: none; }
+.thread-list:has(> .direct-session-section) { flex: 1; overflow: hidden; gap: 8px; }
+.direct-session-section { display: flex; flex-direction: column; min-height: 0; }
+.direct-session-section-title { margin: 0; padding: 2px 8px 5px; }
+.direct-session-section-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.direct-session-section-pinned:has(~ .direct-session-section-projects) { max-height: 38%; flex-shrink: 0; }
+.direct-session-section-projects { flex: 1; }
+.direct-project-heading { display: flex; align-items: center; justify-content: space-between; padding-right: 8px; }
+.direct-project-heading .direct-session-section-title { padding-bottom: 2px; }
+.direct-project-item { position: relative; min-width: 0; user-select: none; }
+.direct-project-item[data-dragging] { opacity: .62; }
+.direct-project-item[data-drop-edge]::after {
+  content: ""; position: absolute; z-index: 1; height: 2px; inset-inline: 0; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+}
+.direct-project-item[data-drop-edge="before"]::after { top: 0; }
+.direct-project-item[data-drop-edge="after"]::after { bottom: 0; }
+.direct-project-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.direct-project-action {
+  position: absolute; top: 1px;
+  padding: 0; border: 0; border-radius: 6px; color: var(--muted); background: transparent;
+  opacity: 0; pointer-events: none;
+}
+.direct-project-item:is(:hover, :focus-within) > .direct-project-new,
+.direct-project-drag:focus-visible { opacity: 1; pointer-events: auto; }
+.direct-project-action:hover, .direct-project-action:focus-visible { background: var(--bg-subtle); color: var(--ink); }
+.direct-project-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.direct-project-new { right: 8px; }
+.direct-project-new .icon { width: 14px; height: 14px; }
+.direct-project-drag { right: 36px; width: 0; }
+.direct-project-drag:focus-visible { width: 28px; }
+.direct-project-drag::before {
+  content: ""; width: 8px; height: 12px;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1.15px) 0 0 / 4px 4px;
+}
+.direct-project-item:is(:hover, :focus-within) .direct-project-name { margin-right: 28px; }
+.direct-project-item:has(.direct-project-drag:focus-visible) .direct-project-name { margin-right: 56px; }
+.direct-project-more {
+  display: flex; align-items: center; width: 100%; height: 30px; min-height: 30px;
+  padding: 0 8px; border: 0; border-radius: 8px; text-align: left;
+  font-size: 12px; font-weight: 400; font-family: inherit;
+  color: var(--muted); background: transparent; cursor: pointer;
+}
+.direct-project-more:hover, .direct-project-more:focus-visible { color: var(--ink); background: var(--bg-subtle); }
+.direct-project-note { margin: 0; padding: 4px 8px; font-size: 11px; }
+.direct-session-row { position: relative; min-width: 0; flex: 0 0 auto; }
+.direct-session-row .thread-row {
+  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px;
+}
+.direct-session-project .direct-session-row .thread-row,
+.direct-session-project .direct-project-more,
+.direct-session-project .direct-project-note { padding-left: 28px; }
+.direct-session-row .thread-row strong { flex: 1; min-width: 0; }
+.direct-session-time { flex: none; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.direct-session-more {
+  position: absolute; right: 8px; top: 1px;
+  opacity: 0; pointer-events: none;
+}
+.direct-session-row:is(:hover, :focus-within) .direct-session-more { opacity: 1; pointer-events: auto; }
+.direct-session-row:is(:hover, :focus-within) .direct-session-time { margin-right: 28px; }
+.direct-session-more:hover, .direct-session-more:focus-visible { background: var(--bg-subtle); color: var(--ink); }
+.thread-row:is(:hover, [aria-current="true"]) :is(.direct-session-time, .thread-origin) { color: var(--muted); }
+.direct-session-more .icon { width: 14px; height: 14px; }
+.direct-session-badge {
+  flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--ink); overflow: hidden;
+}
+.direct-session-status-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.direct-session-badge.waiting { background: var(--amber); }
+.direct-session-badge.running { background: var(--green); }
+.direct-session-menu {
+  position: fixed; z-index: 64; min-width: 155px; max-width: min(255px, calc(100vw - 14px));
+}
+.direct-session-menu-item > span { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.direct-session-menu-item .icon { width: 14px; height: 14px; color: var(--muted); }
+.direct-session-menu-item:hover, .direct-session-menu-item:focus-visible { background: var(--bg-subtle); }
+.direct-session-menu-item:disabled { opacity: .45; cursor: default; }
+.direct-session-rename { width: 208px; max-width: 100%; box-sizing: border-box; padding: 5px; }
+.direct-rename-hint, .direct-rename-error { margin: 6px 1px 0; line-height: 1.45; font-size: 11px; color: var(--muted); }
+.direct-rename-error { color: var(--red); }
+.direct-session-name.field-control { width: 100%; min-height: 27px; padding: 3px 6px; font-size: 12px; }
+.direct-session-rename-buttons { display: flex; justify-content: flex-end; gap: 4px; padding-top: 5px; }
+.direct-session-rename-buttons .direct-session-menu-item { width: auto; }

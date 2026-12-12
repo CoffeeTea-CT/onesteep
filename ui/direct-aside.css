@@ -1,0 +1,43 @@
+.direct-main:has(> .direct-aside:not([hidden])) {
+  --aside-width: clamp(260px, 28vw, 340px);
+  padding-right: var(--aside-width);
+}
+.direct-aside {
+  position: absolute; inset: 0 0 0 auto; width: var(--aside-width); padding: 12px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; z-index: 5;
+  background: var(--paper); border-left: 1px solid var(--line);
+  font-size: 14px;
+}
+.direct-aside[hidden] { display:none; }
+.direct-aside header, .aside-materials { display:flex; align-items:center; justify-content:space-between; }
+.direct-aside h2 { font-size: 16px; margin: 0; }
+.aside-log { min-height: 0; flex:1; overflow:auto; overflow-wrap:anywhere; }
+.aside-turn { margin: 8px 0 16px; }
+.aside-user { white-space:pre-wrap; font-weight:600; margin: 5px 0; }
+.aside-answer, .aside-context { white-space:pre-wrap; overflow-wrap:anywhere; }
+.aside-context { max-height: 20vh; overflow:auto; margin:0; padding:6px 10px; border-left:2px solid var(--line-strong); color:var(--muted); }
+.aside-composer {
+  display: flex; flex-direction: column; gap: 8px; flex: none;
+  padding: 10px 12px 12px; margin-bottom: 4px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--bg-app);
+}
+.aside-composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
+.aside-input {
+  appearance: none; width: 100%; min-height: 64px; padding: 0 2px;
+  font: inherit; color: var(--ink); border: 0; background: transparent;
+}
+.aside-composer textarea.aside-input { resize: none; }
+.aside-input:focus-visible { outline: none; }
+.aside-input::placeholder { color: var(--faint); }
+.aside-composer > .button { align-self: flex-end; }
+.has-document .direct-main:has(> .direct-aside:not([hidden])) { --aside-width:min(340px, 85%); padding-right:0; }
+.has-document .direct-aside { box-shadow:var(--shadow); }
+@media(max-width:1180px) {
+  .direct-main:has(> .direct-aside:not([hidden])) .dsh-workspace-tag { display:none; }
+  .direct-main:has(> .direct-aside:not([hidden])) .dsh-head-action { width:30px; padding:4px; }
+  .direct-main:has(> .direct-aside:not([hidden])) .dsh-head-action > span { font-size:0; gap:0; }
+}
+@media(max-width:850px) {
+  .direct-main:has(> .direct-aside:not([hidden])) { --aside-width:min(340px, 85%); padding-right:0; }
+  .direct-aside { box-shadow:var(--shadow); }
+}

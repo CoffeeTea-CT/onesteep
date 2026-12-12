@@ -1,0 +1,26 @@
+.direct-question-list { display: grid; gap: 7px; max-width: 660px; margin-block: 8px; }
+.direct-question-list[hidden] { display: none; }
+.direct-question-card { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-subtle); }
+.direct-question-card.settled { width: fit-content; max-width: 100%; padding: 5px 8px; background: var(--bg-subtle); }
+.direct-question-head { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; color: var(--ink); font-size: 13px; }
+.direct-question-head .icon { flex: 0 0 auto; width: 15px; height: 15px; color: var(--ink); }
+.direct-question-head small { color: var(--muted); font-size: 11px; }
+.direct-question-card.settled .direct-question-head { color: var(--muted); }
+.direct-question-card.settled .direct-question-head strong { font-weight: 450; font-size: 12px; }
+.direct-question-form { margin-top: 8px; }
+.direct-question-group { min-width: 0; margin: 0; padding: 7px 0; border: 0; }
+.direct-question-group legend { padding: 0; font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+.direct-question-prompt { margin: 1px 0 6px; color: var(--muted); font-size: 12px; }
+.direct-question-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(156px,100%),1fr)); gap: 5px; }
+.direct-question-option {
+  padding: 6px 7px; min-height: 33px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--paper); color: var(--ink); text-align: left; cursor: pointer;
+}
+.direct-question-option:hover { border-color: var(--line-strong); background: var(--bg-subtle); }
+.direct-question-option[aria-pressed="true"] { border-color: var(--line-strong); background: var(--bg-selected); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.direct-question-option-body { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.direct-question-option-body strong { font-size: 12px; }
+.direct-question-option-body small { color: var(--muted); font-size: 11px; }
+textarea.direct-question-other { display: block; width: 100%; margin-top: 6px; padding: 5px 7px; resize: vertical; font-size: 12px; background: var(--bg-subtle); color: var(--ink); }
+.direct-question-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.direct-question-action { min-height: 28px; padding: 0 8px; border-radius: 6px; font-size: 12px; }

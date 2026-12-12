@@ -1,0 +1,78 @@
+.role-workflows { min-width: 0; }
+.role-workflow-content { min-width: 0; }
+.role-workflow-header, .role-workflow-row, .role-workflow-editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+}
+.role-workflow-header h3, .role-workflow-message { margin: 0; }
+.role-workflow-list { padding: 0; margin: 0; list-style: none; }
+.role-workflow-row {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.role-workflow-identity { display: grid; gap: 4px; min-width: 0; }
+.role-workflow-path { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.role-workflow-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.role-workflow-tags code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 11px;
+}
+.role-workflow-form {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.role-workflow-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 10px; }
+.role-workflow-wide { grid-column: 1 / -1; }
+.role-workflows .role-workflow-source {
+  margin: 0;
+  min-height: 170px;
+  resize: vertical;
+  font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.role-workflow-actions { position: sticky; bottom: -22px; z-index: 1; justify-content: flex-end;
+  padding-block: 6px; background: var(--paper); }
+.role-workflow-actions button { min-height: 34px; padding: 0 12px; }
+.role-workflow-role-menu { position: relative; }
+.role-workflow-role-menu summary { cursor: pointer; color: var(--ink); }
+.role-workflow-role-options {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 160px;
+  max-width: min(280px, 68vw);
+  max-height: 168px;
+  overflow-y: auto;
+  z-index: 2;
+  display: grid;
+  padding: 5px;
+  background: var(--bg-popover);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.role-workflow-role-options button { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.workspace-role-rules-preview {
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: min(52dvh, 480px);
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+.workspace-role-rules-preview .prose { min-width: 0; font-size: 13px; }
+.workspace-role-rules-preview .prose > :first-child { margin-top: 0; }
+.workspace-role-rules-preview .prose > :last-child { margin-bottom: 0; }
+.workspace-role-rules .role-workflow-form > label { margin: 0; }
+.workspace-role-rules-changes { margin-inline-end: auto; font-size: 12px; }

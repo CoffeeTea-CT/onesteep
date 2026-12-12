@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OneSteep · 从安装到第一条回复</title>
+<link rel="icon" href="data:image/png;base64,@@ICON@@">
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:24px}
+body{margin:0;background:#fffefa;color:#34332f;font:16px/1.85 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;gap:8px;padding:16px 0;border-bottom:1px solid #e6e1d8}header img{width:50px}header b{font:700 24px Georgia,serif;letter-spacing:-.8px}header span{margin-left:auto;color:#726d64;font-size:13px}
+.wrap{max-width:856px;margin:auto;padding:0 clamp(18px,5vw,48px) 60px}
+main{overflow-wrap:anywhere}nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 38px;font-size:14px}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+h1,h2,h3{color:#242420;line-height:1.45}h1{font-size:clamp(30px,5vw,40px);margin:0 0 6px;letter-spacing:-.03em}
+h1,h2{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif}h2{font-size:25px;padding-top:32px;margin:36px 0 14px;border-top:1px solid #e5dfd4}
+h3{font-size:18px;margin:31px 0 8px}p{margin:9px 0 13px}h1+p{color:#645f57;font-size:17px}
+a{color:#665235;text-underline-offset:4px}code,pre{font: .94em/1.8 ui-monospace,monospace}code{background:#f3efe8;padding:2px 5px;border-radius:4px}
+ol,ul{padding-left:1.55em}li{padding-left:4px;margin:9px 0}li::marker{font-weight:600;color:#796244}
+figure{margin:18px 0 31px;text-align:center}figure img{display:block;width:100%;border:1px solid #dcd6cc;border-radius:14px;box-shadow:0 4px 14px #3d31220b}figcaption{color:#676154;font-size:13px;margin-top:8px}
+.box{background:#f5f1ea;padding:18px;border-radius:14px}pre{white-space:pre-wrap;margin:0 0 12px}summary{font-weight:500;padding:9px 0;cursor:pointer}details{margin-top:5px}
+button{color:#fffefa;background:#242421;font:inherit;font-weight:550;padding:8px 18px;border:0;border-radius:9px;cursor:pointer}
+button:hover{background:#544b3e}footer{border-top:1px solid #e6e1d8;padding-top:20px;margin-top:36px;color:#716b61;font-size:14px}
+@media(max-width:550px){header span{font-size:11px}header b{font-size:21px}header img{width:39px}nav{gap:4px 14px;margin-bottom:26px}h2{font-size:22px}body{font-size:15px}}
+@media print{nav,button{display:none}figure{break-inside:avoid}h2,h3{break-after:avoid}}
+</style>
+</head>
+<body><div class="wrap"><header><img alt="" src="data:image/png;base64,@@ICON@@"><b>OneSteep</b><span>@@VERSION@@ · Apple 芯片 Mac</span></header>
+<nav aria-label="快速跳转"><a href="#part1">安装前</a><a href="#part2">让 AI 带我设置</a><a href="#part3">我自己设置</a><a href="#part4">常见问题</a><a href="#part5">连接飞书</a><a href="#part6">需要帮助</a></nav>
+<main>@@CONTENT@@</main>
+<footer>本指南可离线阅读。打开官网、下载软件、登录和使用模型服务时可能需要网络。</footer></div>
+<script>
+for(const button of document.querySelectorAll('button[data-target]')){
+ button.addEventListener('click',async()=>{
+  const block=document.getElementById(button.dataset.target)
+  const text=block.textContent
+  const label=button.dataset.target==='prompt'?'复制 AI 设置提示词':'复制测试消息'
+  try{await navigator.clipboard.writeText(text);button.textContent='已复制，去对话框粘贴'}
+  catch{
+   const details=block.closest('details')
+   if(details)details.open=true
+   const r=document.createRange()
+   r.selectNodeContents(block)
+   const sel=window.getSelection()
+   sel.removeAllRanges();sel.addRange(r)
+   button.textContent='文字已选中，请按 Command + C'
+  }
+  setTimeout(()=>{button.textContent=label},4000)
+ })
+}
+</script></body></html>
