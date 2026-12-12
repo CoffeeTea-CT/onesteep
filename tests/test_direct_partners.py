@@ -1,4 +1,4 @@
-"""直接对话只读搭档的权限、绑定与进程生命周期回归。"""
+"""直接对话只读 Bot的权限、绑定与进程生命周期回归。"""
 import json
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from runner.v2.adapters import CodexRunner, TurnResult
-from runner.v2.direct_partners import run_direct_partner
+from runner.v2.direct_partners import run_direct_bot
 from runner.v2.workspace_collaboration import SNAPSHOT_ENV
 from runner.v2.role_library import library_settings, save_library
 from runner.v2.workspace_registry import WorkspaceRegistry
@@ -38,7 +38,7 @@ class DirectPartnerTests(TestCase):
         self.cancelled = Event()
 
     def target(self, kind='agent', identifier='codex', *, cwd=None, owner='dsh'):
-        return run_direct_partner(self.store, self.registry, self.entry, cwd or self.cwd, owner,
+        return run_direct_bot(self.store, self.registry, self.entry, cwd or self.cwd, owner,
                                   {'kind': kind, 'id': identifier}, '只分析本轮输入 synthetic-task', self.cancelled)
 
     def roles(self, kind='peer', agent='claude_code'):
@@ -70,6 +70,7 @@ class DirectPartnerTests(TestCase):
         self.assertIsNone(turn.collaboration)
         self.assertEqual((turn.add_dirs, turn.image_paths), ((), ()))
         self.assertEqual((turn.cwd, turn.workspace_root, turn.data_dir), (self.cwd, self.cwd, self.data))
+        self.assertTrue(turn.prompt.startswith('你是本轮独立只读 Bot。'))
         self.assertIn('synthetic-task', turn.prompt)
         runner.release_node.assert_called_once_with(turn.node_id)
 
@@ -112,7 +113,7 @@ class DirectPartnerTests(TestCase):
             for target in ({'kind': 'agent', 'id': 'bash'}, {'kind': 'agent', 'id': 'codex', 'model': 'spoof'},
                            {'kind': 'role', 'id': 'owner'}, {'kind': 'agent', 'id': 'codex', 'sandbox': 'workspace_write'}):
                 with self.subTest(target=target):
-                    result = run_direct_partner(self.store, self.registry, self.entry, self.cwd, 'dsh',
+                    result = run_direct_bot(self.store, self.registry, self.entry, self.cwd, 'dsh',
                                                 target, '测试', self.cancelled)
                     self.assertNotEqual(result['exit_code'], 0)
                     self.assertEqual(result['text'], '')

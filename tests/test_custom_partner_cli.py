@@ -115,7 +115,7 @@ for item in (
         for supplied in ([], ['--agent', 'codex']):
             missing = self.delegate('--role', 'ui', *supplied)
             self.assertEqual(missing.returncode, 2)
-            self.assertIn('不存在搭档角色 ui', missing.stderr)
+            self.assertIn('不存在 Bot 角色 ui', missing.stderr)
         self.assertEqual(len(self.invocations()), 1)
 
         explicit = self.delegate('--agent', 'codex', '--model', 'gpt-ui-fixture', '--effort', 'medium')

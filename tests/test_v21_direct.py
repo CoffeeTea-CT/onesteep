@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 from runner.sync import device_identity
 from runner.util import RunnerError
 from runner.v2.direct_chat import DirectChat, claude_turns, codex_turns, user_request
-from runner.v2.direct_partners import PARTNER_TASK_HEADER
+from runner.v2.direct_partners import BOT_TASK_HEADER
 from runner.v2.local_models import local_models
 from runner.v2.store_v2 import V2Store
 from workspace_fixtures import write_legacy_routing
@@ -611,7 +611,7 @@ class DirectTests(unittest.TestCase):
                     collaboration_request_id=str(uuid4()), collaboration_targets=[{'kind': 'agent', 'id': 'claude_code'}])
         scope = str(uuid4())
         with patch.object(self.direct, 'mention_targets', return_value=[target]), \
-                patch('runner.v2.direct_chat.run_direct_partner', return_value=receipt) as invoked, \
+                patch('runner.v2.direct_chat.run_direct_bot', return_value=receipt) as invoked, \
                 patch.object(self.direct, '_run_codex', side_effect=lambda job: captured.append(job['text'])):
             issued = self.direct.send(body, scope, window_handoff=True)
             with self.store.changes:
@@ -621,6 +621,7 @@ class DirectTests(unittest.TestCase):
             self.assertEqual(second['replay'][-1]['kind'], 'done')
             invoked.assert_called_once()
         prompt, = captured
+        self.assertIn('本轮已点名的只读 Bot 回执', prompt)
         self.assertEqual(user_request(prompt), body['text'])
         message = {'role': 'user', 'content': [{'type': 'text', 'text': prompt}]}
         cpath = self.write('codex-turn.jsonl', json.dumps({'type':'response_item', 'payload':dict(type='message', **message)}))
@@ -629,9 +630,14 @@ class DirectTests(unittest.TestCase):
             self.assertEqual(user_request(turn['text']), body['text'])
             self.assertEqual(turn['steps'][0]['label'], 'Claude Code · 已返回')
             self.assertIn('以及结论', turn['steps'][0]['detail'])
-        hidden = self.write(f'{uuid4()}.jsonl', json.dumps({'type':'user', 'cwd':str(self.pm),
-            'message':{'role':'user','content':PARTNER_TASK_HEADER + ' 此次材料'}}))
-        self.assertTrue(self.direct._claude_summary(hidden, str(self.pm), 0)['_hidden'])
+        legacy_prompt = prompt.replace('本轮已点名的只读 Bot 回执', '本轮已点名的只读搭档回执')
+        legacy = self.write('legacy-turn.jsonl', json.dumps({'type': 'user', 'message': {
+            'role': 'user', 'content': legacy_prompt}}))
+        self.assertEqual(claude_turns(legacy)[0]['steps'], claude_turns(apath)[0]['steps'])
+        for header in (BOT_TASK_HEADER, '你是本轮独立只读搭档。完成下面的任务并把证据交还主 Agent。'):
+            hidden = self.write(f'{uuid4()}.jsonl', json.dumps({'type':'user', 'cwd':str(self.pm),
+                'message':{'role':'user','content':header + ' 此次材料'}}))
+            self.assertTrue(self.direct._claude_summary(hidden, str(self.pm), 0)['_hidden'])
 
     def test_claude_cli_stream_and_stop(self):
         self.fixture_models()

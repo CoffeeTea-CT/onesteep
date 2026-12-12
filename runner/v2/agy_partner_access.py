@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from time import monotonic
 
-from ..collaboration_matrix import validate_partner_role_id
+from ..collaboration_matrix import validate_bot_role_id
 from ..util import RunnerError, safe_text
 from .adapters import TurnResult
 from .agy_workspace_reader import MAX_AUDIT_BYTES, ReadError, check_portable_scope
@@ -251,7 +251,7 @@ class AgyACP:
         return {}
 
     def run_foreground_agy(self, request, cancelled):
-        """在已校验的绑定范围内，通过官方 ACP 运行单轮只读搭档。"""
+        """在已校验的绑定范围内，通过官方 ACP 运行单轮只读 Bot。"""
         if not self.agy:
             raise RunnerError('本机未安装 Antigravity CLI')
         seatbelt = Path('/usr/bin/sandbox-exec')
@@ -409,7 +409,7 @@ class AgyACP:
                 self._agy_rpc(job, process, stream, 'session/set_model', dict(sessionId=sid, modelId=selected))
             if cancelled.is_set():
                 return {}
-            prefix = ('你是方案搭档，请按任务书独立出方案。只使用下面给定的 Brief，不读取项目、其他方案或历史。' if independent
+            prefix = ('你是方案 Bot，请按任务书独立出方案。只使用下面给定的 Brief，不读取项目、其他方案或历史。' if independent
                       else '在只读范围执行这一轮工作，使用指定目录和下面的材料。')
             prompt = prefix + '不要写文件、启动后台任务或递归委派。无法完成时说明原因。\n\n' + text
             result = self._agy_rpc(job, process, stream, 'session/prompt',
@@ -482,21 +482,21 @@ class AgyACP:
                 process.wait()
 
 
-def run_local_agy_partner(*, workspace_root, cwd, prompt, role, model=None, effort=None,
+def run_local_agy_bot(*, workspace_root, cwd, prompt, role, model=None, effort=None,
                           role_id=None, role_name=None, nested_boundaries=(), cancelled=None, home=None):
-    """通过官方 ACP 按需运行已核验工作区中的本地只读搭档。"""
+    """通过官方 ACP 按需运行已核验工作区中的本地只读 Bot。"""
     cancelled = cancelled if cancelled is not None else Event()
     if cancelled.is_set():
         return TurnResult(error='已取消 Antigravity 委派', exit_code=130)
     if os.environ.get('STEEP_INDEPENDENT_PHASE') or os.environ.get('STEEP_SUBAGENT_ROLE'):
-        return TurnResult(error='搭档会话不能递归发起 Antigravity 委派', exit_code=2)
+        return TurnResult(error='Bot 会话不能递归发起 Antigravity 委派', exit_code=2)
     try:
         if role not in ('peer', 'execution'):
             raise RunnerError('Antigravity 只接受独立 Peer 或只读 Execution')
-        validate_partner_role_id(role_id or role)
+        validate_bot_role_id(role_id or role)
         if role_name not in (None, '') and (not isinstance(role_name, str) or not role_name.strip()
                                            or len(role_name) > 80 or any(char in role_name for char in '\r\n\t\0')):
-            raise RunnerError('搭档显示名须为单行文字')
+            raise RunnerError('Bot 显示名须为单行文字')
         for key, value, limit in (('prompt', prompt, 25_000), ('model', model, 160), ('effort', effort, 80)):
             if key != 'prompt' and value in (None, ''):
                 continue

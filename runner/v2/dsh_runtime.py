@@ -723,7 +723,7 @@ class DshRunner(LocalRunner):
                     observe(thinking=event['text'])
             elif kind in {'tool_call', 'tool_result'}:
                 if turn.delegation_mode == 'brief':
-                    raise RunnerError('材料限定的搭档发起了工具调用，本轮未取得有效回执')
+                    raise RunnerError('材料限定的 Bot 发起了工具调用，本轮未取得有效回执')
                 on_tool(event)
             elif kind == 'status' and event.get('phase') == 'step_end':
                 self._usage(result, _object(event.get('usage')), observe)

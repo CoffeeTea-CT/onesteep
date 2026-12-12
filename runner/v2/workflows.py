@@ -2,7 +2,7 @@
 import json
 import os
 
-from ..collaboration_matrix import validate_partner_roles, validate_role
+from ..collaboration_matrix import validate_bot_roles, validate_role
 
 EVENTS = ('PreInvocation', 'Stop', 'PreToolUse', 'PostToolUse')
 
@@ -63,10 +63,10 @@ ROLE_NAMES = ('owner', 'peer', 'execution')
 def validate_role_configs(roles, *, partial=False, partner_roles=None):
     from ..util import RunnerError
     explicit = partner_roles is not None
-    allowed = {'owner', *validate_partner_roles(partner_roles)} if explicit else set(ROLE_NAMES)
+    allowed = {'owner', *validate_bot_roles(partner_roles)} if explicit else set(ROLE_NAMES)
     required = {'owner'} if explicit else {'owner', 'execution'}
     if (not isinstance(roles, dict) or set(roles) - allowed or (not partial and required - set(roles))):
-        raise RunnerError('工作流须配置主 Agent，搭档角色须在工作区目录中登记')
+        raise RunnerError('工作流须配置主 Agent，Bot 角色须在工作区目录中登记')
     return {name: validate_role(item, name, allow_foreground=name != 'owner',
                                 allow_native=explicit and name != 'owner') for name, item in roles.items()}
 
@@ -114,7 +114,7 @@ def validate_workflow_definition(wf_dict, policy):
             for key, child in value.items():
                 visit(child, f'{path}.{key}')
 
-    partner_roles = validate_partner_roles(wf_dict['partner_roles']) if 'partner_roles' in wf_dict else None
+    partner_roles = validate_bot_roles(wf_dict['partner_roles']) if 'partner_roles' in wf_dict else None
     if 'role_configs' in wf_dict:
         roles = validate_role_configs(wf_dict['role_configs'], partner_roles=partner_roles)
         if roles['owner']['agent'] != wf_dict['owner']['default']:

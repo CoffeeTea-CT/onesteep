@@ -8,7 +8,7 @@ import unittest
 from uuid import uuid4
 
 from runner.v2.direct_chat import DirectChat, _codex_request
-from runner.v2.direct_partners import PARTNER_TASK_HEADER
+from runner.v2.direct_partners import BOT_TASK_HEADER
 from runner.v2.schema import session_uuid
 from runner.util import safe_text
 
@@ -48,7 +48,7 @@ def reference_rows(home, registry, *, workspace='all', blocked=(), limit=60):
             row = dict(record)
             if ('codex', row['id']) in blocked or not isinstance(row['rollout_path'], str) or not row['rollout_path']:
                 continue
-            if any((row.get(key) or '').startswith(PARTNER_TASK_HEADER)
+            if any((row.get(key) or '').startswith(BOT_TASK_HEADER)
                    for key in ('first_user_message', 'title', 'preview')):
                 continue
             try:
@@ -127,11 +127,17 @@ class CodexRowsTests(unittest.TestCase):
     def projection(rows):
         return [(row['id'], row['title'], row['workspace'], row['updated_at_ms'], row['path']) for row in rows]
 
+    def test_bot_history_is_hidden_before_and_after_rename(self):
+        self.insert(first_user_message='你是本轮独立只读搭档。完成下面的任务并把证据交还主 Agent。旧任务')
+        self.insert(first_user_message=BOT_TASK_HEADER + '新任务')
+        visible = self.insert(first_user_message='请 @方案搭档 核对清单')
+        self.assertEqual([row['id'] for row in self.direct._codex_rows()], [visible])
+
     def test_sorted_batches_match_previous_rows_and_reuse_workspace_lookup(self):
         long_context = '背景材料' * 320
         for index in range(130):
             self.insert(timestamp=10000 - index,
-                        first_user_message=PARTNER_TASK_HEADER + long_context,
+                        first_user_message=BOT_TASK_HEADER + long_context,
                         title='隐藏的搭档会话')
         ids = []
         for index in range(70):

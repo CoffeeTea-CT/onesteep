@@ -177,7 +177,7 @@ def main(argv=None):
         if command == 'delegate' and not params.get('tier'):
             from .collab_cli import run_generic_delegate
             if not (params['agent'] or params['role']):
-                raise RunnerError('请指定 --agent，或用 --role 选择配置中的搭档')
+                raise RunnerError('请指定 --agent，或用 --role 选择配置中的 Bot')
             return run_generic_delegate(params, root, data_dir, client_factory)
         if command == 'delegate' and params.get('mode'):
             raise RunnerError('--mode 只用于 --role，不能与受管 --tier 一起使用')

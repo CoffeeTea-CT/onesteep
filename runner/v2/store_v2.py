@@ -1004,7 +1004,7 @@ class V2Store:
                 'PreInvocation': ('running', 'inferred', 'Antigravity 正在分析（推断自 PreInvocation）'),
                 'Stop': ('idle', 'inferred', '本轮已结束，等你在 Antigravity 会话继续或确认'),
                 'ct codex exec': ('running', 'inferred', 'Antigravity 已委派 Codex'),
-                'ct exec': ('running', 'inferred', 'Antigravity 已委派执行搭档'),
+                'ct exec': ('running', 'inferred', 'Antigravity 已委派执行 Bot'),
                 'ct task open': ('running', 'agent_reported', 'Antigravity 已登记任务'),
             }[source]
             owner = self._antigravity_owner(task['id'])
@@ -1044,7 +1044,7 @@ class V2Store:
     def antigravity_delegate(self, task_id, *, external_call_id=None, bare=False, tool='codex',
                              title=None, role='evidence_or_execution', key=None, **fields):
         if tool not in TARGETS or (bare and tool != 'codex'):
-            raise RunnerError('委派搭档须为 Codex、Claude Code 或 DSH')
+            raise RunnerError('委派 Bot 须为 Codex、Claude Code 或 DSH')
         with self._tx():
             task = self._task(task_id, mutable=True)
             if task['status'] in TERMINAL_TASK_STATES:

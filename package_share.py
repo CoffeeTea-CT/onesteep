@@ -26,8 +26,11 @@ def guides(icon):
     """HTML 与纯文本共用同一份项目指南，图片内嵌供离线阅读。"""
     raw = (DOCS / 'GETTING_STARTED.md').read_text()
     prompt = (DOCS / 'AI_SETUP.txt').read_text().strip()
-    if raw.count(prompt) != 1:
-        raise ValueError('请同步更新图文说明里的 AI 提示词')
+    version = (SOURCE / 'VERSION').read_text().strip()
+    if f'{APP_NAME}-{version}-macOS-arm64.zip' not in raw or version not in prompt:
+        raise ValueError('请核对新手指南与提示词的版本号')
+    if not prompt or raw.count(prompt) != 1:
+        raise ValueError('请同步更新图文说明里的 提示词')
     html, plain = [], []
     mode, ticks = None, 0
     for block in raw.strip().split('\n\n'):
@@ -58,9 +61,9 @@ def guides(icon):
         plain.append(re.sub(r'\[(.+?)\]\((https://[^)]+)\)', r'\1（\2）', block.replace('**','').replace('```text\n','').replace('`','')).strip())
         if block.startswith('打开你平时用的 AI'):
             html.append('<p>' + inline(block) + '</p>')
-            html.append('<div class="box"><button data-target="prompt">复制 AI 设置提示词</button>'
+            html.append('<div class="box"><button data-target="prompt">复制提示词</button>'
                         '<details><summary>查看完整提示词</summary><pre id="prompt">' + escape(prompt) + '</pre></details></div>')
-            plain.append('请打开同目录的「02-AI接入提示词.txt」复制完整内容。')
+            plain.append('请打开同目录的「02-提示词.txt」复制完整内容。')
         elif block.startswith('```text'):
             message = block.splitlines()[1]
             html.append('<div class="box"><pre id="sample">' + escape(message) +
@@ -82,7 +85,8 @@ def make_share():
             raise ValueError('请先用 package_app.py 生成当前版本的内部包')
         verify_app(app,version)
         arch = subprocess.check_output(['/usr/bin/lipo','-archs',str(app/'Contents/MacOS'/APP_NAME)],text=True).strip()
-        if arch != 'arm64' or version != '2.28.0':
+        if arch != 'arm64' or not (SOURCE / 'THIRD_PARTY_RUNTIME.txt').read_text().startswith(
+                f'{APP_NAME} {version} third-party runtime notices\n'):
             raise ValueError('请先为当前架构和版本复核依赖声明及首次设置指引')
         title = f'{APP_NAME}-{version}-macOS-{arch}'
         folder = Path(tmp) / title
@@ -91,12 +95,13 @@ def make_share():
         subprocess.run(['/usr/bin/ditto','--norsrc','--noextattr',str(app),str(target)],check=True)
         page, plain = guides((app / 'Contents/Resources/runtime/ui/app-icon.png').read_bytes())
         (folder/'01-先读我.html').write_text(page)
-        shutil.copyfile(DOCS/'AI_SETUP.txt',folder/'02-AI接入提示词.txt')
+        shutil.copyfile(DOCS/'AI_SETUP.txt',folder/'02-提示词.txt')
         (folder/'03-手动设置.txt').write_text(plain)
-        for item in NOTICES:
+        for item in ('README.md', *NOTICES):
             if (SOURCE/item).read_bytes() != (app/'Contents/Resources/runtime'/item).read_bytes():
-                raise ValueError(f'包内许可与当前文件不一致，请重新构建 {item}')
-            shutil.copyfile(SOURCE/item,folder/item)
+                raise ValueError(f'包内说明与当前文件不一致，请重新构建 {item}')
+            if item in NOTICES:
+                shutil.copyfile(SOURCE/item,folder/item)
         zip_path = folder.parent / (title + '.zip')
         subprocess.run(['/usr/bin/ditto','-c','-k','--norsrc','--noextattr','--keepParent',str(folder),str(zip_path)],check=True)
         with ZipFile(zip_path) as raw:

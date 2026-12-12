@@ -1,5 +1,16 @@
 # OneSteep 版本记录
 
+## v2.28.1 · 更容易分清 Bot 和文件
+
+2026 年 12 月 12 日 · [下载 Mac 版](https://github.com/CoffeeTea-CT/onesteep/releases/tag/v2.28.1) · [使用指南](docs/GETTING_STARTED.md)
+
+- **点名列表**　输入 `@` 时，客户端与角色的右侧统一标为「Bot」。左侧保留名称、头像和同名标识，文件则显示相对路径，方便区分协作对象和资料。
+- **重复搜索**　按 Esc 收起候选列表后，清空再输入相同关键词，列表会重新打开。
+- **会话兼容**　已有角色名、工作流字段和点名标识不变。历史对话仍能展开协作结果，只读子会话不会混入主会话列表。
+- **设置说明**　下载包内的「02-提示词.txt」和离线指南提供相同的首次设置步骤，手动设置可直接看「03-手动设置.txt」。
+
+![OneSteep 2.28.1 的点名列表，展示模拟项目及示例角色](docs/images/03-bot-picker.png)
+
 ## v2.28.0 · 首个公开版本
 
 2026 年 12 月 12 日 · [下载 Mac 版](https://github.com/CoffeeTea-CT/onesteep/releases/tag/v2.28.0) · [首次设置](docs/GETTING_STARTED.md)

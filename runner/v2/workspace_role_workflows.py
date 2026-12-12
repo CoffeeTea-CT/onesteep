@@ -9,7 +9,7 @@ import stat
 import sys
 from uuid import uuid4
 
-from ..collaboration_matrix import PARTNER_ROLE_ID, partner_roles_for
+from ..collaboration_matrix import BOT_ROLE_ID, bot_roles_for
 from ..util import RunnerError, process_lock
 from .legacy_roles import LEGACY_CONFIG_DIRECTORY
 from .workspace_collaboration import _config_directory, _workspace_directory, effective_collaboration
@@ -24,7 +24,7 @@ ROLE_REF = re.compile(r'(?<![A-Za-z0-9_@\\])@role:([A-Za-z0-9_-]+|[^\W\d_][\w-]*
 
 
 def _id(value):
-    if not isinstance(value, str) or not PARTNER_ROLE_ID.fullmatch(value):
+    if not isinstance(value, str) or not BOT_ROLE_ID.fullmatch(value):
         raise RunnerError('流程 ID 须以小写字母开头，最多 32 个字母、数字、短横线或下划线')
     return value
 
@@ -203,7 +203,7 @@ def _summaries(registry, workspace, root, entries):
 def _roles(registry, workspace):
     settings, _ = effective_collaboration(workspace, workspace['path'], env={}, registry=registry)
     return {key: {field: value[field] for field in ('name', 'kind')}
-            for key, value in partner_roles_for(settings).items()} if settings is not None else {}
+            for key, value in bot_roles_for(settings).items()} if settings is not None else {}
 
 
 def _response(registry, workspace, root, entries, name, raw, *, entry=None, roles=None):

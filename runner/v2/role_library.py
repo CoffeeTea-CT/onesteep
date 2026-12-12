@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import stat
 
-from ..collaboration_matrix import PARTNER_KINDS, TARGETS, validate_partner_role_id, validate_partner_roles, validate_role
+from ..collaboration_matrix import BOT_KINDS, TARGETS, validate_bot_role_id, validate_bot_roles, validate_role
 from ..legacy_install import default_data_dir
 from ..util import RunnerError, atomic, process_lock
 
@@ -77,11 +77,11 @@ def _validate(doc):
     for role, spec in doc['roles'].items():
         if not isinstance(spec, dict) or set(spec) - (_METADATA | _TARGET):
             raise RunnerError(f'角色 {role} 的配置无效')
-        definition = validate_partner_roles({role: _metadata(spec)})[role]
+        definition = validate_bot_roles({role: _metadata(spec)})[role]
         target = _target(spec)
         roles[role] = {**definition, **(validate_binding(target, role) if target else {})}
     defaults = doc.get('default_roles', {})
-    if (not isinstance(defaults, dict) or set(defaults) - set(PARTNER_KINDS)
+    if (not isinstance(defaults, dict) or set(defaults) - set(BOT_KINDS)
             or any(not isinstance(role, str) or role not in roles or roles[role]['kind'] != kind
                    or 'agent' not in roles[role] for kind, role in defaults.items())):
         raise RunnerError('默认角色须引用同类且已绑定 Agent 的角色')
@@ -111,7 +111,7 @@ def _project_roles(workspace):
         raise RunnerError('项目角色文件仅支持角色定义')
     roles = {}
     for role, spec in doc['roles'].items():
-        validate_partner_role_id(role)
+        validate_bot_role_id(role)
         if not isinstance(spec, dict) or set(spec) - (_METADATA | {'id'}) or spec.get('id', role) != role:
             raise RunnerError(f'项目角色 {role} 仅可提供角色语义')
         roles[role] = _metadata(spec)
@@ -122,7 +122,7 @@ def effective_settings(doc, workspace=None):
     roles = {role: _metadata(spec) for role, spec in doc['roles'].items()}
     for role, spec in _project_roles(workspace).items():
         roles[role] = {**roles.get(role, {}), **spec}
-    roles = validate_partner_roles(roles)
+    roles = validate_bot_roles(roles)
     bindings = {role: dict(_target(spec), trigger='') for role, spec in doc['roles'].items() if 'agent' in spec}
     defaults = {kind: role for kind, role in doc['default_roles'].items() if roles[role]['kind'] == kind}
     owner = doc['workspace_owners'].get(workspace['id']) if workspace else None
@@ -177,7 +177,7 @@ def save_library(registry, settings, revision):
             or settings['default_owner'] is not None or settings['owners'] != {}
             or not isinstance(settings['role_defaults'], dict)):
         raise RunnerError('用户角色库须提供角色定义和本机绑定')
-    catalog = validate_partner_roles(settings['partner_roles'])
+    catalog = validate_bot_roles(settings['partner_roles'])
     targets = settings['role_defaults']
     if (set(targets) - set(catalog) or any(not isinstance(target, dict) or target.get('trigger', '') != ''
                                           or set(target) - (_TARGET | {'trigger'}) for target in targets.values())):

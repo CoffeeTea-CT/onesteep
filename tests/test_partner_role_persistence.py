@@ -12,7 +12,7 @@ from unittest.mock import patch
 from zlib import compress, crc32
 
 from runner import RunnerError
-from runner.collaboration_matrix import partner_roles_for, validate_partner_role_id, validate_partner_roles
+from runner.collaboration_matrix import bot_roles_for, validate_bot_role_id, validate_bot_roles
 from runner.v2.adapters import ClaudeCodeRunner, CodexRunner, TurnResult, _isolated
 from runner.v2.collab_mentions import mention_context, mention_targets
 from runner.v2.ct_cli import main
@@ -52,28 +52,28 @@ class PartnerRolePersistenceTests(TestCase):
         return save_library(self.registry, settings, previous['revision'])
 
     def test_names_ids_kind_and_explicit_zero(self):
-        self.assertEqual(validate_partner_roles({}), {})
-        self.assertEqual(partner_roles_for({'partner_roles': {}}), {})
+        self.assertEqual(validate_bot_roles({}), {})
+        self.assertEqual(bot_roles_for({'partner_roles': {}}), {})
         for invalid in ('owner', 'default', 'constructor', 'prototype', '__proto__', 'A', '研发', 'a'*33):
             with self.subTest(invalid=invalid), self.assertRaises(RunnerError):
-                validate_partner_role_id(invalid)
+                validate_bot_role_id(invalid)
         for name in ('', ' ', 'x'*65, 'a\nb', 'a\x9fb'):
             with self.subTest(name=name), self.assertRaises(RunnerError):
-                validate_partner_roles({'a': {'name': name, 'kind': 'execution'}})
+                validate_bot_roles({'a': {'name': name, 'kind': 'execution'}})
         with self.assertRaisesRegex(RunnerError, '不能更改'):
-            validate_partner_roles({'peer': {'name': '仍是 Peer', 'kind': 'execution'}})
-        self.assertEqual(validate_partner_roles({'peer': {'name': '复核', 'kind': 'peer'}})['peer']['name'], '复核')
+            validate_bot_roles({'peer': {'name': '仍是 Peer', 'kind': 'execution'}})
+        self.assertEqual(validate_bot_roles({'peer': {'name': '复核', 'kind': 'peer'}})['peer']['name'], '复核')
 
     def test_avatar_validation_checks_pixels_and_removes_ancillary_data(self):
         profile = dict(name='复核', kind='peer', purpose='  核对事实  ', deliverable='差异清单')
-        accepted = validate_partner_roles({'peer': dict(profile, avatar=_avatar(extra=b'private comment'))})['peer']
+        accepted = validate_bot_roles({'peer': dict(profile, avatar=_avatar(extra=b'private comment'))})['peer']
         self.assertEqual(accepted, dict(profile, purpose='核对事实', avatar=_avatar()))
         exaggerated = 'data:image/png;base64,' + 'A' * 45000
         for invalid in ('https://example.invalid/image.png', 'data:image/svg+xml;base64,PHN2Zz4=',
                         'data:image/png;base64,eA==', _avatar(129), _avatar(samples=b'\x05\0\0\0\0'),
                         _avatar(samples=bytes(10000)), exaggerated, _avatar()[:-5] + 'AAAA='):
             with self.subTest(avatar=invalid[:60]), self.assertRaisesRegex(RunnerError, '有效 PNG'):
-                validate_partner_roles({'peer': dict(profile, avatar=invalid)})
+                validate_bot_roles({'peer': dict(profile, avatar=invalid)})
 
     def test_role_first_workspace_cli_and_mentions_share_bindings_without_exposing_avatar_to_model(self):
         folder = self.root / 'Project'

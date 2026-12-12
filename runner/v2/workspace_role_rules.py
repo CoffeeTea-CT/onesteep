@@ -8,7 +8,7 @@ import re
 import stat
 
 from .. import RunnerError
-from ..collaboration_matrix import CALLERS, PARTNER_KINDS, validate_partner_role_id
+from ..collaboration_matrix import CALLERS, BOT_KINDS, validate_bot_role_id
 from ..util import process_lock
 from .legacy_roles import LEGACY_ROUTING_FENCE
 from .workspace_collaboration import _workspace_directory, load_collaboration
@@ -45,14 +45,14 @@ def _routes(text):
                 found, body = True, []
     if body is not None:
         raise RunnerError('请补全 steep-routing 区块末尾的围栏')
-    if not isinstance(routes, dict) or set(routes) - set(PARTNER_KINDS):
+    if not isinstance(routes, dict) or set(routes) - set(BOT_KINDS):
         raise RunnerError('角色路由可为 execution 或 peer 指定调用角色')
     for mapping in routes.values():
         if not isinstance(mapping, dict) or set(mapping) - {'*', *CALLERS}:
             raise RunnerError('角色路由应按主 Agent 或 * 指定角色')
         for role in mapping.values():
             if role is not None:
-                validate_partner_role_id(role)
+                validate_bot_role_id(role)
     return routes
 
 

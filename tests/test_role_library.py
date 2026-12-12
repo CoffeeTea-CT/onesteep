@@ -7,7 +7,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from runner import RunnerError
-from runner.collaboration_matrix import SNAPSHOT_ENV, partner_bindings
+from runner.collaboration_matrix import SNAPSHOT_ENV, bot_bindings
 from runner.legacy_install import INSTALL_MIGRATION_RECEIPT, SUPPORT_DIRECTORY
 from runner.v2.legacy_roles import LEGACY_ROLE_LIBRARY, migrate_legacy_roles
 from runner.v2.role_library import PROJECT_PATH, library_settings, load_library, save_library, user_roles_file
@@ -69,8 +69,8 @@ class RoleLibraryTests(TestCase):
         settings, _ = effective_collaboration(self.project, self.project_path, env={}, registry=self.registry)
         self.assertEqual(settings['partner_roles']['review'],
                          {'name': '项目核对', 'kind': 'execution', 'purpose': '核对原始记录', 'deliverable': '差异清单'})
-        self.assertEqual(partner_bindings(settings, None)['review']['model'], 'review-model')
-        self.assertNotIn('new', partner_bindings(settings, None))
+        self.assertEqual(bot_bindings(settings, None)['review']['model'], 'review-model')
+        self.assertNotIn('new', bot_bindings(settings, None))
         self.assertEqual(load_library(self.data)['roles']['review']['name'], '核对')
         self.assertEqual(config.read_bytes(), before)
         self.project_roles({'review': {'name': '这个项目', 'model': 'override'}})
@@ -97,7 +97,7 @@ class RoleLibraryTests(TestCase):
         self.set_role(model='new-model')
         settings, source = effective_collaboration(self.project, self.project_path, env=env, registry=self.registry)
         self.assertEqual(source, 'task_snapshot')
-        self.assertEqual(partner_bindings(settings, None)['review']['model'], 'review-model')
+        self.assertEqual(bot_bindings(settings, None)['review']['model'], 'review-model')
         with self.assertRaisesRegex(RunnerError, '当前任务的工作区'):
             effective_collaboration(self.project, self.base, env=env, registry=self.registry)
 

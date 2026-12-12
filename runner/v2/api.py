@@ -130,7 +130,7 @@ def _new_task(app, body):
                           [('workspace', 'auto'), ('owner', 'auto'), ('mode', 'auto')])
     roles = validate_role_configs(body.get('role_configs', {}), partial=True)
     if set(roles) - {'owner'}:
-        raise RunnerError('协作搭档由工作区配置确定')
+        raise RunnerError('Bot 由工作区配置确定')
     if 'owner' in roles:
         owner = roles['owner']['agent']
     registry = app.direct.registry
@@ -269,7 +269,7 @@ def _check_owner_edit(previous, current):
     if (not isinstance(current, dict) or
             {k: v for k, v in previous.items() if k != 'default_owner'} !=
             {k: v for k, v in current.items() if k != 'default_owner'}):
-        raise RunnerError('搭档设置已迁入共享角色库，请刷新后在「角色」里修改')
+        raise RunnerError('Bot 设置已迁入共享角色库，请刷新后在「角色」里修改')
 
 
 def api_get(app, url, scope=None):

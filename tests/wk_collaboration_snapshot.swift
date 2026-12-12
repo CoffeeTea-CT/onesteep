@@ -1273,7 +1273,8 @@ final class CollaborationSnapshots: NSObject, NSApplicationDelegate, WKNavigatio
                       const rect = panel?.getBoundingClientRect();
                       const composer = document.querySelector('.dsh-composer-card').getBoundingClientRect();
                       if (!rect || rect.left < composer.left || rect.right > innerWidth || rect.bottom > composer.top ||
-                          !panel.textContent.includes('Claude CodeAgent') || !panel.textContent.includes('方案搭档搭档') ||
+                          [...panel.querySelectorAll('.dsh-mention-label')].map(node => node.textContent).join('|') !== 'Claude Code|方案搭档|资料核对搭档' ||
+                          [...panel.querySelectorAll('.dsh-mention-kind')].map(node => node.textContent).join('|') !== 'Bot|Bot|Bot · 不可用' ||
                           !panel.querySelector('button:disabled') ||
                           fixtureMentionCalls.join(',') !== '/v2/direct/mention-targets?workspace=pm&owner=dsh') {
                         throw Error('直接对话的候选位置、分组、作用域或可用状态异常');

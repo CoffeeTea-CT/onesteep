@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from runner.v2.legacy_roles import LEGACY_CONFIG_DIRECTORY
 from runner.v2.adapters import TurnResult
-from runner.v2.agy_partner_access import AgyACP, run_local_agy_partner
+from runner.v2.agy_partner_access import AgyACP, run_local_agy_bot
 
 
 class LocalAgyPartnerTests(unittest.TestCase):
@@ -53,7 +53,7 @@ class LocalAgyPartnerTests(unittest.TestCase):
         arguments = dict(workspace_root=self.workspace, cwd=self.cwd, home=self.home, role='peer',
                          prompt='冻结 Brief', nested_boundaries=(self.excluded,), cancelled=self.cancelled)
         arguments.update(kwargs)
-        return run_local_agy_partner(**arguments)
+        return run_local_agy_bot(**arguments)
 
     def spawn(self, job, command):
         self.job = job

@@ -1,4 +1,4 @@
-"""本机 Agent 与角色定义校验。"""
+"""主 Agent 和协作 Bot 的角色、绑定与头像校验。"""
 from base64 import b64decode, b64encode
 from binascii import Error as Base64Error
 import os
@@ -21,9 +21,10 @@ AG_ENV = ('ANTIGRAVITY_CONVERSATION_ID', 'ANTIGRAVITY_SOURCE_METADATA', 'ANTIGRA
 CLAUDE_ENV = ('CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_SESSION_ID')
 DSH_ENV = ('DSH_SHELL', 'DSH_SESSION_ID', 'DSH_PTY_SESSION_ID')
 CODEX_ENV = ('CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_CI', 'CODEX_MANAGED_BY_NPM')
-PARTNER_KINDS = ('peer', 'execution')
-PARTNER_ROLE_ID = re.compile(r'[a-z][a-z0-9_-]{0,31}', re.ASCII)
-RESERVED_PARTNER_IDS = frozenset({'default', 'owner', 'constructor', 'prototype', '__proto__'})
+BOT_ROLE_LABELS = {'peer': '方案 Bot', 'execution': '执行 Bot'}
+BOT_KINDS = tuple(BOT_ROLE_LABELS)
+BOT_ROLE_ID = re.compile(r'[a-z][a-z0-9_-]{0,31}', re.ASCII)
+RESERVED_BOT_IDS = frozenset({'default', 'owner', 'constructor', 'prototype', '__proto__'})
 _AVATAR_PREFIX = 'data:image/png;base64,'
 _AVATAR_MAX_BYTES = 32 * 1024
 _PNG_FORMATS = {0: (1, (1, 2, 4, 8, 16)), 2: (3, (8, 16)), 3: (1, (1, 2, 4, 8)),
@@ -32,10 +33,10 @@ _ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
           (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
 
 
-def validate_partner_role_id(value):
-    if (not isinstance(value, str) or not PARTNER_ROLE_ID.fullmatch(value)
-            or value in RESERVED_PARTNER_IDS):
-        raise RunnerError('搭档角色须使用可用的小写 ASCII 标识，不能使用保留标识')
+def validate_bot_role_id(value):
+    if (not isinstance(value, str) or not BOT_ROLE_ID.fullmatch(value)
+            or value in RESERVED_BOT_IDS):
+        raise RunnerError('Bot 角色须使用可用的小写 ASCII 标识，不能使用保留标识')
     return value
 
 
@@ -118,20 +119,20 @@ def _png_avatar(value):
     return _AVATAR_PREFIX + b64encode(image).decode('ascii')
 
 
-def validate_partner_roles(value):
+def validate_bot_roles(value):
     if not isinstance(value, dict):
-        raise RunnerError('搭档角色目录须为映射')
+        raise RunnerError('Bot 角色目录须为映射')
     catalog = {}
     for role, definition in value.items():
-        validate_partner_role_id(role)
+        validate_bot_role_id(role)
         if (not isinstance(definition, dict) or not {'name', 'kind'}.issubset(definition)
                 or set(definition) - {'name', 'kind', 'purpose', 'deliverable', 'avatar'}
                 or not isinstance(definition['name'], str) or not definition['name'].strip()
                 or len(definition['name']) > 64 or any(category(char) in {'Cc', 'Cs'} for char in definition['name'])
-                or definition['kind'] not in PARTNER_KINDS):
-            raise RunnerError(f'搭档角色 {role} 的名称或执行语义无效')
-        if role in PARTNER_KINDS and definition['kind'] != role:
-            raise RunnerError(f'内置搭档角色 {role} 的执行语义不能更改')
+                or definition['kind'] not in BOT_KINDS):
+            raise RunnerError(f'Bot 角色 {role} 的名称或执行语义无效')
+        if role in BOT_KINDS and definition['kind'] != role:
+            raise RunnerError(f'内置 Bot 角色 {role} 的执行语义不能更改')
         label = dict(name=definition['name'], kind=definition['kind'])
         for key in ('purpose', 'deliverable'):
             if key not in definition:
@@ -139,20 +140,21 @@ def validate_partner_roles(value):
             description = definition[key]
             if (not isinstance(description, str) or len(description) > 2000
                     or any(category(char) in {'Cc', 'Cs'} and char not in '\t\r\n' for char in description)):
-                raise RunnerError(f'搭档角色 {role} 的职责和交付说明各最多 2,000 字')
+                raise RunnerError(f'Bot 角色 {role} 的职责和交付说明各最多 2,000 字')
             if description.strip():
                 label[key] = description.strip()
         if 'avatar' in definition:
             avatar = _png_avatar(definition['avatar'])
             if not avatar:
-                raise RunnerError(f'搭档角色 {role} 的头像须为有效 PNG，最大 128×128 像素且不超过 32 KiB')
+                raise RunnerError(f'Bot 角色 {role} 的头像须为有效 PNG，最大 128×128 像素且不超过 32 KiB')
             label['avatar'] = avatar
         catalog[role] = label
     return catalog
 
 
-def partner_roles_for(settings):
-    return validate_partner_roles(settings.get('partner_roles', {}))
+def bot_roles_for(settings):
+    # 设置接口、工作流和已有任务快照沿用 partner_roles，避免迁移用户数据。
+    return validate_bot_roles(settings.get('partner_roles', {}))
 
 
 def runtime_collaboration(settings):
@@ -160,12 +162,12 @@ def runtime_collaboration(settings):
                                         for role, definition in settings.get('partner_roles', {}).items()})
 
 
-def partner_bindings(settings, owner):
+def bot_bindings(settings, owner):
     targets = {**settings.get('role_defaults', {}), **settings.get('owners', {}).get(owner, {})}
     return {role: target for role, target in targets.items() if target is not None}
 
 
-def partner_default_prompt(definition):
+def bot_default_prompt(definition):
     purpose = (definition or {}).get('purpose')
     return ('\n\n【角色默认提示词】\n'
             '以下是此角色的默认视角。具体动作和交付由本轮任务及适用的工作区流程步骤决定，'

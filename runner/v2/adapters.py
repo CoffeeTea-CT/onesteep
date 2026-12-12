@@ -333,7 +333,7 @@ class ClaudeCodeRunner(LocalRunner):
                     if part.get('type') == 'text':
                         texts.append(part.get('text', ''))
                     if part.get('type') == 'tool_use' and turn.delegation_mode == 'brief':
-                        raise RunnerError('材料限定的搭档发起了工具调用，本轮未取得有效回执')
+                        raise RunnerError('材料限定的 Bot 发起了工具调用，本轮未取得有效回执')
                     if part.get('type') == 'tool_use' and part.get('name') == 'Read':
                         inputs = part.get('input')
                         path = inputs.get('file_path') if isinstance(inputs, dict) else None
@@ -443,7 +443,7 @@ class CodexRunner(LocalRunner):
                     observe(text='已生成回复', partial_output=result.text)
                 elif item_type in {'command_execution', 'mcp_tool_call', 'file_change', 'web_search'}:
                     if turn.delegation_mode == 'brief':
-                        raise RunnerError('材料限定的搭档发起了工具调用，本轮未取得有效回执')
+                        raise RunnerError('材料限定的 Bot 发起了工具调用，本轮未取得有效回执')
                     labels = {'command_execution': '正在读取或核查资料', 'mcp_tool_call': '正在查询工具',
                               'file_change': '正在写入产物', 'web_search': '正在查找资料'}
                     if kind == 'item.started':
@@ -451,7 +451,7 @@ class CodexRunner(LocalRunner):
                     elif turn.native_workspace and turn.subagent_role and item_type == 'command_execution':
                         output = str(item.get('aggregated_output') or '').lower()
                         if 'sandbox_apply' in output and 'operation not permitted' in output:
-                            result.error = '当前会话的 macOS 沙箱阻止了搭档初始化其工具沙箱'
+                            result.error = '当前会话的 macOS 沙箱阻止了 Bot 初始化其工具沙箱'
             elif kind == 'turn.completed':
                 result.usage = event.get('usage')
             elif kind in {'turn.failed', 'error'}:

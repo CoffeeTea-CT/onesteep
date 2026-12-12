@@ -70,13 +70,13 @@ class NativeWorkspace:
         return (not protected(supplied) and _workspace(self.root, resolved) == self.entry
                 and (not lexical.is_relative_to(self.root) or _workspace(self.root, lexical) == self.entry))
 
-    def request_partner(self, _client_factory, *, cwd, prompt, role, sandbox, model, effort,
+    def request_bot(self, _client_factory, *, cwd, prompt, role, sandbox, model, effort,
                         role_id, role_name, **_managed):
-        from runner.v2.agy_partner_access import run_local_agy_partner
+        from runner.v2.agy_partner_access import run_local_agy_bot
 
         if sandbox != 'read_only':
             raise RunnerError(collab_cli.ANTIGRAVITY_ACCESS_ERROR)
-        return run_local_agy_partner(workspace_root=Path(self.entry['path']), cwd=cwd, prompt=prompt,
+        return run_local_agy_bot(workspace_root=Path(self.entry['path']), cwd=cwd, prompt=prompt,
                                      role=role, model=model, effort=effort, role_id=role_id, role_name=role_name)
 
 
@@ -93,7 +93,7 @@ def main():
         data_dir = default_data_dir()
         if (os.environ.get('STEEP_INDEPENDENT_PHASE') or
                 (os.environ.get('STEEP_SUBAGENT_ROLE') and command in collab_cli.PRIVATE_SUBAGENT_COMMANDS)):
-            raise RunnerError('搭档子进程禁止递归委派')
+            raise RunnerError('Bot 子进程禁止递归委派')
         if (params.get('tier') or any(os.environ.get(key) for key in
                 ('STEEP_TASK_ID', 'STEEP_NODE_ID', 'RUNNER_TASK_ID', 'STEEP_COLLABORATION_SNAPSHOT'))
                 or any(os.path.lexists(data_dir / name) for name in ('steep', 'ct', 'device.json', 'registered-workspaces.json'))):

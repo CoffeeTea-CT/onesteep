@@ -170,7 +170,7 @@ def serve(sandbox):
         raise RunnerError('隔离验收禁止委派任何 Agent')
 
     app.direct._run_codex = app.direct._run_claude = app.direct._run_dsh = app.direct._run_agy = simulate
-    app.direct._collect_partners = reject_partner
+    app.direct._collect_bots = reject_partner
     get = app.v2_get
     post = app.v2_post
 

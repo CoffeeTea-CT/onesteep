@@ -1,8 +1,8 @@
 """已绑定目录使用本地 Agent 处理任务，工作流由该目录决定。"""
 
-from ..collaboration_matrix import TARGETS, partner_roles_for, runtime_collaboration
+from ..collaboration_matrix import TARGETS, bot_roles_for, runtime_collaboration
 from ..util import RunnerError, digest
-from .workspace_collaboration import (bound_task_collaboration, bound_task_owner, configured_partner_bindings,
+from .workspace_collaboration import (bound_task_collaboration, bound_task_owner, configured_bot_bindings,
                                       discover_agents)
 
 WORKFLOW = 'builtin.local'
@@ -44,8 +44,8 @@ def snapshot(routing):
     if owner['agent'] != routing['owner']:
         raise RunnerError('主 Agent 和模型设置不一致')
     settings = routing['local_collaboration']
-    return dict(role_configs={'owner': owner, **configured_partner_bindings(settings, owner['agent'])},
-                local_collaboration=settings, partner_roles=partner_roles_for(settings),
+    return dict(role_configs={'owner': owner, **configured_bot_bindings(settings, owner['agent'])},
+                local_collaboration=settings, partner_roles=bot_roles_for(settings),
                 workflow_path=WORKFLOW, workflow_yaml=DEFINITION,
                 workflow_sha256=digest(DEFINITION.encode()), model_policy={'main': owner},
                 owner=owner['agent'], owner_source=routing['owner_source'], dual_plan=False,

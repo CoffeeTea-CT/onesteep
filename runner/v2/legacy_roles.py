@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from ..collaboration_matrix import PARTNER_KINDS, validate_partner_roles
+from ..collaboration_matrix import BOT_KINDS, validate_bot_roles
 from ..legacy_install import INSTALL_MIGRATION_RECEIPT
 from ..util import RunnerError, atomic, process_lock
 from .role_library import (_document, _metadata, _read, _serialize, _target,
@@ -44,13 +44,13 @@ def migrate_legacy_roles(registry, legacy_root):
                 binding = _target(spec)
                 if binding and binding.get('agent') != 'codex':
                     binding['fast_mode'] = False
-                definition = validate_partner_roles({role: _metadata(spec)})[role]
+                definition = validate_bot_roles({role: _metadata(spec)})[role]
                 imported = {**definition, **(validate_binding(binding, role) if binding else {})}
                 if role in roles and roles[role] != imported:
                     raise RunnerError(f'旧版角色 {role} 与本机现有定义冲突')
                 roles[role] = imported
             defaults = dict(current['default_roles'])
-            for kind in PARTNER_KINDS:
+            for kind in BOT_KINDS:
                 if kind in roles and 'agent' in roles[kind] and roles[kind].get('kind') == kind:
                     defaults.setdefault(kind, kind)
             atomic(target, _serialize(dict(current, roles=roles, default_roles=defaults)))

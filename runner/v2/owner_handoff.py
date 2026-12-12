@@ -1,4 +1,4 @@
-"""任务主会话实际读到的材料版本与对话位置。独立搭档使用自己的 Brief。"""
+"""任务主会话实际读到的材料版本与对话位置。独立 Bot 使用自己的 Brief。"""
 import json
 from .adaptive_workflow import structured
 

@@ -1,9 +1,9 @@
-"""只解析本轮搭档提及，提供候选和诊断，不执行委派。"""
+"""只解析本轮 Bot 提及，提供候选和诊断，不执行委派。"""
 import json
 import re
 
 from .. import RunnerError
-from ..collaboration_matrix import PARTNER_ROLE_ID, RESERVED_PARTNER_IDS, partner_bindings, partner_roles_for
+from ..collaboration_matrix import BOT_ROLE_ID, RESERVED_BOT_IDS, bot_bindings, bot_roles_for
 
 _AGENT_NAMES = {'codex': 'Codex', 'claude_code': 'Claude Code', 'dsh': 'DSH', 'antigravity': 'Antigravity'}
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
@@ -50,28 +50,28 @@ _DISCUSSION = re.compile(
 )
 _CANCEL_TASK = re.compile(
     r'^(?:(?:先|暂时|现在|这轮|本轮)\s*)?(?:不(?:要|用|必|需要)|别|无需|请勿|禁止)\s*'
-    r'(?:启动|运行|调用|执行|处理|做|参与|接手|回复|响应|委派|派单)'
-    r'(?:\s*(?:这次|本轮|此任务|这件事|这个搭档|此 Agent|搭档|这条消息))?\s*$|'
+    r'(?:启动|运行|调用|叫|执行|处理|做|参与|接手|回复|响应|委派|派单)'
+    r'(?:\s*(?:这次|本轮|此任务|这件事|(?:这个\s*)?(?:Bot|搭档)|此 Agent|这条消息))?\s*$|'
     r"^(?:please\s+)?(?:do not|don['’]t|never)\s+(?:start|run|invoke|reply|delegate)(?:\s+(?:this|at all|now))?\s*$",
     re.I
 )
 
 
 def _role_id(value):
-    return bool(isinstance(value, str) and PARTNER_ROLE_ID.fullmatch(value)
-                and value not in RESERVED_PARTNER_IDS)
+    return bool(isinstance(value, str) and BOT_ROLE_ID.fullmatch(value)
+                and value not in RESERVED_BOT_IDS)
 
 
 def mention_targets(settings, owner, agents):
-    """为当前主 Agent 返回可显示的本机 Agent 与工作区角色。"""
+    """返回当前主 Agent 可点名的 Bot，保留客户端与角色各自的标识。"""
     available = {row['id']: row.get('available') is True for row in agents
                  if isinstance(row, dict) and row.get('id') in _AGENT_NAMES}
     targets = [dict(kind='agent', id=agent, label=_AGENT_NAMES[agent], available=ready)
                for agent, ready in available.items()]
     if settings is None:
         return targets
-    bindings = partner_bindings(settings, owner)
-    for role, definition in partner_roles_for(settings).items():
+    bindings = bot_bindings(settings, owner)
+    for role, definition in bot_roles_for(settings).items():
         target = bindings.get(role)
         agent = target.get('agent') if isinstance(target, dict) else None
         role_target = dict(kind='role', id=role, label=definition['name'],
@@ -191,7 +191,7 @@ def _context_text(candidates, diagnostics):
     resolved = json.dumps(dict(candidates=candidates, diagnostics=diagnostics),
                           ensure_ascii=False, separators=(',', ':'))
     return (
-        '本轮正文中的搭档提及\n' + resolved +
+        '本轮正文中提到的 Bot\n' + resolved +
         '\n先根据用户意图区分讨论、否定、举例和明确派工。仅在本轮明确派工时拆分任务并委派。'
         '委派使用 ct delegate 的 --agent 或 --role 参数，按候选标识选择。'
         '遇到重名、未知标识、未绑定、对象不可用或目录暂不可读时，向用户说明原因，等其明确选择。'
@@ -235,12 +235,12 @@ def mention_context(text, targets):
 
 def _requested_keys(requested):
     if not isinstance(requested, list) or not requested:
-        raise RunnerError('本轮授权至少需要一个已选搭档')
+        raise RunnerError('本轮授权至少需要一个已选 Bot')
     keys = {}
     for row in requested:
         if (not isinstance(row, dict) or set(row) != {'kind', 'id'}
                 or row['kind'] not in ('agent', 'role') or not _role_id(row['id'])):
-            raise RunnerError('本轮搭档授权含有无效标识，请重新选择')
+            raise RunnerError('本轮 Bot 授权含有无效标识，请重新选择')
         keys[(row['kind'], row['id'])] = None
     return keys
 
@@ -282,9 +282,9 @@ def _check_assignment(text, start, end):
     if (_EXAMPLE_FRAME.match(sentence_intro) or _EXAMPLE_LEAD.match(sentence_intro) or _EXAMPLE_LEAD.match(intro)
             or (prior_heading.endswith(('：', ':')) and _EXAMPLE_FRAME.match(prior_heading))
             or _CANCEL_TASK.match(adjacent) or _NEGATED_ASSIGNMENT_END.search(intro) or _DISCUSSION.search(intro)):
-        raise RunnerError('所选搭档出现在否定、讨论、举例或引用中，请另写明确的派工指令')
+        raise RunnerError('所选 Bot 出现在否定、讨论、举例或引用中，请另写明确的派工指令')
     if intro and not _ASSIGNMENT_END.search(intro):
-        raise RunnerError('所选搭档尚未被明确派工，请在正文中写明要它完成的任务')
+        raise RunnerError('所选 Bot 尚未被明确派工，请在正文中写明要它完成的任务')
     suffix, boundary = _next_text(text, end)
     task = suffix.strip(' \t*_~：:')
     if not task and boundary and boundary.group() in ('，', ',', '\r', '\n'):
@@ -292,31 +292,31 @@ def _check_assignment(text, start, end):
         start = len(tail) - len(tail.lstrip())
         task = _next_text(tail, start)[0].strip(' \t*_~：:')
     if _CANCEL_TASK.match(task) or _EXAMPLE_FRAME.match(task):
-        raise RunnerError('所选搭档后没有明确的派工指令，请补充实际任务')
+        raise RunnerError('所选 Bot 后没有明确的派工指令，请补充实际任务')
     if task.startswith('@') or not any(char.isalnum() for char in task):
-        raise RunnerError('所选搭档后需要明确的任务文字')
+        raise RunnerError('所选 Bot 后需要明确的任务文字')
 
 
 def authorized_mentions(text, targets, requested):
-    """核对已授权的搭档名单。任一项无法确定时整批拒绝。"""
+    """核对已授权的 Bot 名单。任一项无法确定时整批拒绝。"""
     selected = _requested_keys(requested)
     by_id, labels = _index(targets)
     for key in selected:
         target = by_id.get(key)
         if target is None:
-            raise RunnerError('所选搭档已移除或无法识别，请重新选择')
+            raise RunnerError('所选 Bot 已移除或无法识别，请重新选择')
         if key[0] == 'role' and not target.get('agent'):
-            raise RunnerError('所选角色未绑定搭档，请重新选择')
+            raise RunnerError('所选 Bot 未绑定客户端，请重新选择')
         if target.get('available') is not True:
-            raise RunnerError('所选搭档当前不可用，请重新选择')
+            raise RunnerError('所选 Bot 当前不可用，请重新选择')
     if not isinstance(text, str) or not text.strip():
-        raise RunnerError('本轮正文缺少搭档提及和任务文字')
+        raise RunnerError('本轮正文缺少 Bot 名称和任务文字')
     plain = _OPAQUE_LINKS.sub(_blank, text)
     plain = _OPAQUE_QUOTES.sub(_blank, _visible_text(plain))
     references = list(_references(plain, labels, _anchors(plain)))
     for matches, _, _ in references:
         if len(matches) > 1 and set(matches).intersection(selected):
-            raise RunnerError('正文中的搭档名称存在歧义，请使用明确的 Agent 或角色标识')
+            raise RunnerError('正文中的 Bot 名称存在歧义，请使用明确的 Agent 或角色标识')
     found = set()
     for keys, start, end in _mention_groups(plain, references):
         authorized = keys.intersection(selected)
@@ -324,5 +324,5 @@ def authorized_mentions(text, targets, requested):
             _check_assignment(plain, start, end)
             found.update(authorized)
     if found != set(selected):
-        raise RunnerError('正文未明确提及所选搭档，引用、链接和代码中的文字不能派工')
+        raise RunnerError('正文未明确提及所选 Bot，引用、链接和代码中的文字不能派工')
     return [dict(_identifier(key), label=by_id[key]['label']) for key in selected]

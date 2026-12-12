@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from threading import Event, Lock
 
-from ..collaboration_matrix import partner_default_prompt, partner_roles_for
+from ..collaboration_matrix import bot_default_prompt, bot_roles_for
 from ..util import RunnerError, atomic, canonical, digest, now
 from .adaptive_workflow import AdaptiveWorkflow
 from .dsh_runtime import DshRunner
@@ -173,9 +173,9 @@ class WorkflowEngine(AdaptiveWorkflow):
         roles = dict(snapshot.get('role_configs') or {})
         collaboration = snapshot.get('local_collaboration', routing.get('local_collaboration'))
         if collaboration and task['owner'] != roles.get('owner', {}).get('agent'):
-            from .workspace_collaboration import configured_partner_bindings
+            from .workspace_collaboration import configured_bot_bindings
             roles = {**{key: roles[key] for key in ('owner',) if key in roles},
-                     **configured_partner_bindings(collaboration, task['owner'])}
+                     **configured_bot_bindings(collaboration, task['owner'])}
         handoff = routing.get('owner_handoff_config') or {}
         if handoff.get('agent') == task['owner']:
             roles['owner'] = handoff
@@ -213,10 +213,10 @@ class WorkflowEngine(AdaptiveWorkflow):
     @staticmethod
     def _check_independent_peer(ctx, needs_peer):
         if needs_peer and ctx.get('partner_roles') is not None and not ctx['role_configs'].get('peer'):
-            raise RunnerError('当前主 Agent 没有配置方案搭档，无法执行此双方案步骤')
+            raise RunnerError('当前主 Agent 没有配置方案 Bot，无法执行此双方案步骤')
         if (needs_peer and ctx['role_configs'].get('peer', {}).get('agent') == 'antigravity' and
                 any(item['kind'] == 'image' for item in ctx['material']['items'])):
-            raise RunnerError('Antigravity Peer 的独立环境无法安全传递图片，请选择支持附件的搭档')
+            raise RunnerError('Antigravity Peer 的独立环境无法安全传递图片，请选择支持附件的 Bot')
 
     def _last_session(self, ctx, spec, actor):
         if spec['role'] == 'independent_plan' and ctx['role_configs']:
@@ -256,7 +256,7 @@ class WorkflowEngine(AdaptiveWorkflow):
         if role and spec['actor'] == 'owner' and role['agent'] != task['owner']:
             role = None
         if not role and spec['actor'] not in ('owner', 'system') and ctx.get('partner_roles') is not None:
-            raise RunnerError(f'当前主 Agent 没有配置 {spec["actor"]} 搭档')
+            raise RunnerError(f'当前主 Agent 没有配置 {spec["actor"]} Bot')
         actor = role['agent'] if role else (task['owner'] if spec['actor'] == 'owner' else (
             'codex' if task['owner'] == 'claude_code' else 'claude_code'))
         tier = spec.get('tier', 'main')
@@ -342,12 +342,12 @@ class WorkflowEngine(AdaptiveWorkflow):
         }
         if ctx.get('partner_roles') is not None and not ctx['role_configs'].get('execution'):
             prompts['work'] = ('按工作区路由与现有决定执行，记录完整证据。'
-                               '已配置的自定义搭档按工作区规则调用，先用 ct agents 核对。'
+                               '已配置的自定义 Bot 按工作区规则调用，先用 ct agents 核对。'
                                '外部写操作均须通过 ct action lease 领取成功后方可执行，'
                                '并用 ct action finish 上报结果。')
         if ctx['role_configs'].get('execution', {}).get('agent') == 'antigravity':
             prompts['work'] += (' Antigravity 只读委派须在命令中加 --read-only。'
-                                '已绑定工作区的委派由本机服务自动执行，需要写入时请换用已获授权的搭档。')
+                                '已绑定工作区的委派由本机服务自动执行，需要写入时请换用已获授权的 Bot。')
         handoff = ('以下为交接包，请基于已有材料、方案、决定和节点记录接手。'
                    if routing.get('handoff_after_seq') and not resume else '')
         constraints = json.loads(task['config_snapshot_json']).get('execution_constraints', '')
@@ -371,9 +371,9 @@ class WorkflowEngine(AdaptiveWorkflow):
         if role and role_name != 'owner':
             catalog = ctx.get('partner_roles')
             if catalog is None:
-                catalog = partner_roles_for(ctx.get('collaboration') or {})
+                catalog = bot_roles_for(ctx.get('collaboration') or {})
             scoped = (ctx.get('collaboration') or {}).get('default_roles', {})
-            if defaults := partner_default_prompt(catalog.get(scoped.get(role_name, role_name))):
+            if defaults := bot_default_prompt(catalog.get(scoped.get(role_name, role_name))):
                 prompt = defaults.lstrip() + '\n\n【本轮任务】\n' + prompt
         native = ctx['routing'].get('workflow_id') == 'builtin.local'
         return AgentTurn(prompt, ctx['workspace'], node['task_id'], node['id'], node['actor'], node['tier'],
@@ -405,7 +405,7 @@ class WorkflowEngine(AdaptiveWorkflow):
                 from .collab_cli import request_foreground
 
                 if turn.image_paths:
-                    raise RunnerError('Antigravity 只读委派当前无法安全传递图片材料，请明确选择支持附件的搭档')
+                    raise RunnerError('Antigravity 只读委派当前无法安全传递图片材料，请明确选择支持附件的 Bot')
                 with self.store.lock:
                     workspace = self.store._task(turn.task_id)['workspace']
 
@@ -700,12 +700,12 @@ class WorkflowEngine(AdaptiveWorkflow):
             session = prior['session_id'] if prior else None
             model = ctx['role_configs'].get('execution')
             if not model:
-                raise RunnerError('当前主 Agent 没有配置内置执行搭档，请按工作区规则明确指定已绑定的搭档角色')
+                raise RunnerError('当前主 Agent 没有配置内置执行 Bot，请按工作区规则明确指定已绑定的 Bot 角色')
             actor = model.get('agent', 'codex')
             sandbox = 'read_only' if read_only else (
                 'danger_full_access' if actor == 'codex' else 'workspace_write')
             if actor == 'antigravity' and not read_only:
-                raise RunnerError('Antigravity 搭档只支持只读委派，请用 --read-only 重新发起，或明确选择支持写入的搭档')
+                raise RunnerError('Antigravity Bot 只支持只读委派，请用 --read-only 重新发起，或明确选择支持写入的 Bot')
             if actor == 'claude_code' and not session:
                 session = ClaudeCodeRunner.new_session()
             node = self.store.start_node(

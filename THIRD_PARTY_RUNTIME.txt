@@ -1,4 +1,4 @@
-OneSteep 2.28.0 third-party runtime notices
+OneSteep 2.28.1 third-party runtime notices
 ==========================================
 
 This notice accompanies the macOS Apple Silicon application distribution.

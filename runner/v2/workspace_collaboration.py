@@ -10,8 +10,8 @@ import sys
 from uuid import uuid4
 
 from .. import RunnerError
-from ..collaboration_matrix import (COLLABORATION_TARGETS, PARTNER_KINDS, SNAPSHOT_ENV, TARGETS, partner_bindings,
-                                    partner_roles_for, runtime_collaboration, validate_role)
+from ..collaboration_matrix import (COLLABORATION_TARGETS, BOT_KINDS, SNAPSHOT_ENV, TARGETS, bot_bindings,
+                                    bot_roles_for, runtime_collaboration, validate_role)
 from .workspace_scope_markers import CONFIG_DIR
 
 BACKEND_AGENTS = TARGETS
@@ -68,10 +68,10 @@ def _config_directory(workspace_fd, *, create=False, name=CONFIG_DIR):
         os.close(fd)
 
 
-def configured_partner_bindings(settings, owner):
+def configured_bot_bindings(settings, owner):
     return {role: validate_role({key: value for key, value in target.items() if key != 'trigger'},
                                 role, allow_foreground=True, allow_native=True)
-            for role, target in partner_bindings(settings, owner).items()}
+            for role, target in bot_bindings(settings, owner).items()}
 
 
 def collaboration_snapshot(settings):
@@ -85,9 +85,9 @@ def _frozen_settings(raw):
         raise RunnerError('无法读取任务冻结的角色配置') from exc
     if not isinstance(settings, dict) or settings.get('version') != 1:
         raise RunnerError('任务冻结的角色配置无效')
-    roles = partner_roles_for(settings)
+    roles = bot_roles_for(settings)
     for owner in (None, *COLLABORATION_TARGETS):
-        if set(configured_partner_bindings(settings, owner)) - set(roles):
+        if set(configured_bot_bindings(settings, owner)) - set(roles):
             raise RunnerError('任务冻结的角色配置引用了未知角色')
     return settings
 
@@ -161,7 +161,7 @@ def agent_binary(agent, home=None):
 def discover_agents(home=None):
     return [dict(id=agent, label=AGENT_LABELS[agent], available=bool(agent_binary(agent, home)),
                  direct=True, background=agent in BACKEND_AGENTS,
-                 delegate_roles=list(PARTNER_KINDS),
+                 delegate_roles=list(BOT_KINDS),
                  delegation_requires_confirmation=False,
                  delegation_access=['read_only'] if agent == 'antigravity' else ['read_only', 'workspace_write'])
             for agent in FOREGROUND_AGENTS]
@@ -173,7 +173,7 @@ def native_project_trusted(agent, cwd, home=None, *, workspace=None):
         try:
             import tomllib
         except ImportError:
-            # 系统 Python 可运行只读搭档，无法解析 TOML 时不授予原生信任。
+            # 系统 Python 可运行只读 Bot，无法解析 TOML 时不授予原生信任。
             return False
         config = Path(os.environ.get('CODEX_HOME') or home / '.codex') / 'config.toml'
         decode, field, accepted = tomllib.loads, 'trust_level', 'trusted'
@@ -203,17 +203,17 @@ def native_project_trusted(agent, cwd, home=None, *, workspace=None):
 def general_agent_instructions():
     return (
         '本机跨 Agent 协作：可以运行 steep agents 查询可用 Agent 和当前工作区的协作配置。'
-        '如果已绑定工作区有 .agent/rules/model-collaboration.md，按原文判断当前任务是否需要调用搭档。'
+        '如果已绑定工作区有 .agent/rules/model-collaboration.md，按原文判断当前任务是否需要调用 Bot。'
         '用 steep workflows list 和 steep workflows show <ID> 按需读取已登记的工作区流程；'
         '执行登记流程时按原文匹配角色、任务与只读方式，再用 steep delegate --role。'
         '流程只提供本轮材料时加 --mode brief，需要读取所绑定工作区时加 --mode workspace-read。'
-        '按本轮用户指令与工作区规则决定是否委派。历史搭档说明仅供工作区规则引用。'
-        '用户在本轮正文里用 @ 点名协作时，你仍是主 Agent。用 ct agents 的 mention_targets 区分客户端和角色，'
+        '按本轮用户指令与工作区规则决定是否委派。历史 Bot 说明仅供工作区规则引用。'
+        '用户用 @ 点名的客户端和角色统称为 Bot。用户在本轮正文里用 @ 点名协作时，你仍是主 Agent。用 ct agents 的 mention_targets 区分客户端和角色，'
         '按对应的稳定标识委派，并核对真实回执。引用、示例、邮箱、文件名或明确要求不调用时都不派单。'
         '本轮明确指派 Agent 时，可用 steep delegate --agent AGENT --prompt-file TASK.md 委派，并以返回内容为执行证据。'
-        '按 steep agents 返回的工作区目录，用 steep delegate --role <实际角色标识> 调用已绑定的搭档，并提供任务正文。'
+        '按 steep agents 返回的工作区目录，用 steep delegate --role <实际角色标识> 调用已绑定的 Bot，并提供任务正文。'
         '委派默认只读；只有本轮明确授权写入才加 --write，并在任务书里限定路径和验收标准。'
-        'Antigravity 搭档在已绑定工作区内自动执行只读委派，本机 CLI 会等候可取消的请求和真实答复。'
+        'Antigravity Bot 在已绑定工作区内自动执行只读委派，本机 CLI 会等候可取消的请求和真实答复。'
         '如果现有流程或脚本已发出该次委派，沿用其回执。委派继承当前会话的沙箱。'
         '后台执行无法处理 CLI 交互审批，'
         '遇到需要授权的动作，报告缺少的授权并交给用户确认。'

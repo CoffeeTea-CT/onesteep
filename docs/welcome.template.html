@@ -36,7 +36,7 @@ for(const button of document.querySelectorAll('button[data-target]')){
  button.addEventListener('click',async()=>{
   const block=document.getElementById(button.dataset.target)
   const text=block.textContent
-  const label=button.dataset.target==='prompt'?'复制 AI 设置提示词':'复制测试消息'
+  const label=button.dataset.target==='prompt'?'复制提示词':'复制测试消息'
   try{await navigator.clipboard.writeText(text);button.textContent='已复制，去对话框粘贴'}
   catch{
    const details=block.closest('details')

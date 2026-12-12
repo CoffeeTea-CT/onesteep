@@ -4,7 +4,7 @@
 
 OneSteep 是一款开源的 macOS 多 Agent 工作台。你可以按项目查看 Codex、Claude Code、Antigravity 和 DeepSeek Harness 的本机会话，继续上次的讨论，也可以在对话中请另一个 AI 帮忙核对资料。
 
-[下载 Mac 版](https://github.com/CoffeeTea-CT/onesteep/releases/latest)　·　[第一次使用](docs/GETTING_STARTED.md)　·　[让 AI 带我设置](docs/AI_SETUP.txt)　·　[English](#english)
+[下载 Mac 版](https://github.com/CoffeeTea-CT/onesteep/releases/latest)　·　[第一次使用](docs/GETTING_STARTED.md)　·　[提示词](docs/AI_SETUP.txt)　·　[English](#english)
 
 ![OneSteep 素瓷主题。示例项目中，AI 根据库存和销量给出补货建议](docs/images/workspace.png)
 
@@ -13,17 +13,21 @@ OneSteep 是一款开源的 macOS 多 Agent 工作台。你可以按项目查看
 假设你正准备一份补货计划。打开项目文件夹，让一个 AI 根据库存和销量整理清单。选中有疑问的那行，引用到下一条消息里，叫另一个 AI 核对计算。关掉窗口去开会，回来时从左侧项目列表找到这段讨论，接着处理还没定下来的部分。
 
 - **按项目找回对话**　同一个项目下可以查看不同客户端的会话。选择其中一条，在对应客户端的上下文中继续。
-- **在对话中分工**　配置角色后，用 `@` 点名搭档。一个 AI 起草，另一个核对依据，回到原对话查看结果。
+- **在对话中分工**　配置角色后，用 `@` 点名 Bot。一个 AI 起草，另一个核对依据，回到原对话查看结果。
 - **边读边改**　打开本地文档，在分栏里查看或编辑 Markdown。选中一段文字直接引用，也可以添加批注。
 - **跟踪多步任务**　在任务中心查看进度、需要你确认的问题和交付结果。按需连接飞书机器人，从单聊交办任务。
 - **选择阅读外观**　素瓷、墨叶、紫墨三套主题，均支持浅色、深色和跟随系统。
+
+## 2.28.1 更新
+
+在输入框里键入 `@`，客户端与角色的右侧统一显示 **Bot**，文件的右侧显示项目内的相对路径。按 Esc 收起列表后，清空并重新输入同样的关键词，就能再次调出候选。已配置的角色名称和点名方式不变。
 
 ## 第一次使用
 
 下载包适用于 **Apple 芯片 Mac，macOS 13 或更新版本**。准备一个已登录、能正常回复的 AI 客户端即可。无需配置飞书，也不需要安装开发工具。
 
-1. 在 [Releases](https://github.com/CoffeeTea-CT/onesteep/releases/latest) 的 **Assets** 中下载 `OneSteep-2.28.0-macOS-arm64.zip`。GitHub 自动生成的 Source code 只含源码。
-2. 解压后打开 **01-先读我.html**。可按照截图设置，也可复制 **02-AI接入提示词.txt** 的内容，让常用的 AI 逐步带你操作。
+1. 在 [Releases](https://github.com/CoffeeTea-CT/onesteep/releases/latest) 的 **Assets** 中下载 `OneSteep-2.28.1-macOS-arm64.zip`。GitHub 自动生成的 Source code 只含源码。
+2. 解压后打开 **01-先读我.html**。可按照截图设置，也可复制 **02-提示词.txt** 的内容，让常用的 AI 逐步带你操作。
 3. 把 `OneSteep.app` 移到个人「应用程序」文件夹 `~/Applications` 后打开。左下角显示「本机在线」时，点「新建空白工作区…」。
 4. 点输入框下的模型名称，选一个已登录的客户端和模型。试着发送「请只回复接入成功，不要读取或修改文件」。看见 AI 的回复就完成了。
 

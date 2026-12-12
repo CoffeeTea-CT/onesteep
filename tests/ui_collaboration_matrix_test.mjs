@@ -1352,9 +1352,9 @@ test("@ 候选按作用域惰性读取，中间选择和重名标识只改输入
   await wait();
   assert.deepEqual(Array.from(context.calls), ["/v2/direct/mention-targets?workspace=pm&owner=codex"]);
   assert.equal(options().length, 3);
-  assert.match(options()[0].textContent, /Claude CodeAgent/);
+  assert.deepEqual(Array.from(options(), row => row.querySelector(".dsh-mention-kind").textContent),
+    ["Bot · @agent:claude_code", "Bot · 不可用", "Bot · @role:ui"]);
   assert.equal(options()[1].disabled, true);
-  assert.match(options()[2].textContent, /Claude Code搭档.*@role:ui/);
   assert.equal(context.keypress("ArrowDown"), true);
   assert.equal(options()[2].getAttribute("aria-current"), "true");
   assert.equal(context.keypress("ArrowUp"), true);
@@ -1372,14 +1372,25 @@ test("@ 候选按作用域惰性读取，中间选择和重名标识只改输入
   assert.equal(context.input.value, "先 @agent:claude_code :再执行");
   write("@Claude Code");
   await wait();
-  const role = options().find((row) => row.textContent.startsWith("Claude Code搭档"));
+  const role = options().find((row) => row.getAttribute("data-kind") === "role");
   role.click();
   assert.equal(context.input.value, "@role:ui ");
   write("@方案");
   await wait();
+  assert.equal(options()[0].querySelector(".dsh-mention-label").textContent, "方案搭档");
+  assert.equal(options()[0].querySelector(".dsh-mention-kind").textContent, "Bot");
   assert.equal(context.keypress("Enter", {shiftKey:true}), false);
   assert.equal(context.keypress("Enter"), true);
   assert.equal(context.input.value, "@方案搭档 ");
+  write("@方案");
+  await wait();
+  assert.equal(context.keypress("Escape"), true);
+  context.mentions.update();
+  assert.equal(context.mentions.panel.hidden, true);
+  write("");
+  write("@方案");
+  await wait();
+  assert.equal(context.mentions.panel.hidden, false, "清空并重新输入相同关键词后应再次显示 Bot");
 });
 
 test("@ 候选避开输入法、尊重失焦与 Esc，并忽略过期工作区响应", async () => {
@@ -1549,7 +1560,8 @@ test("直接对话只提交明确寻址，跳过引用、代码、否定、示�
   for (const invalid of [
     "person@example.com", "@docs/design.md", "@Claude Code.md", "例子：@Claude Code 检查",
     "> @Claude Code 核对", "`@Claude Code` 核对", "    @Claude Code 核对",
-    "@Claude Code @方案搭档", "@Claude Code 不要启动协作", "@Claude Code 只是示例", "@Claude Code 不要叫它",
+    "@Claude Code @方案搭档", "@Claude Code 不要启动协作",
+    "@Claude Code 不要调用 Bot", "@Claude Code 不要启动这个 bot", "@Claude Code 不要调用搭档", "@Claude Code 只是示例", "@Claude Code 不要叫它",
     "请不要 @Claude Code 核对",
   ]) assert.deepEqual(addresses(invalid), [], invalid);
 

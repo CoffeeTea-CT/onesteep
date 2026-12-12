@@ -5,12 +5,12 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from ..collaboration_matrix import (CALLERS, COLLABORATION_TARGETS, detect_caller, partner_bindings, partner_default_prompt,
-                                    partner_roles_for, runtime_collaboration, validate_partner_role_id, validate_role)
+from ..collaboration_matrix import (BOT_ROLE_LABELS, CALLERS, COLLABORATION_TARGETS, bot_bindings, bot_default_prompt,
+                                    bot_roles_for, detect_caller, runtime_collaboration, validate_bot_role_id, validate_role)
 from .. import RunnerError
 
 FOREGROUND_PEER_HEADER = (
-    '你是独立只读协作搭档。只依据下面冻结的 Brief 和已附在正文里的证据。'
+    '你是独立只读 Bot。只依据下面冻结的 Brief 和已附在正文里的证据。'
     '请独立给出完整方案、取舍和待确认事项，用 Markdown 输出。\n\n'
 )
 
@@ -21,7 +21,7 @@ FOREGROUND_PATH = '/api/v2/foreground-delegation'
 _FRONT_WAITING = {'pending', 'running'}
 _FRONT_FAILURE = {'failed', 'cancelled', 'expired', 'declined'}
 ANTIGRAVITY_ACCESS_ERROR = (
-    'Antigravity 搭档只支持只读委派，写入任务请明确选择支持写入的搭档'
+    'Antigravity Bot 只支持只读委派，写入任务请明确选择支持写入的 Bot'
 )
 
 
@@ -38,11 +38,11 @@ def add_generic_commands(commands):
     agents.add_argument('--workspace')
     agents.add_argument('--cwd', type=Path)
     delegate = commands.add_parser('delegate', help='显式委派给本机 Agent')
-    # --tier 已有受管路由。带 --agent/--role 的调用直接启动一次本机搭档。
+    # --tier 已有受管路由。带 --agent/--role 的调用直接启动一次本机 Bot。
     delegate.add_argument('--tier', choices=['execution'])
     delegate.add_argument('--agent', choices=COLLABORATION_TARGETS)
-    delegate.add_argument('--role', metavar='ID', type=validate_partner_role_id,
-                          help='当前工作区配置的搭档角色 ID，可用 ct agents 查询')
+    delegate.add_argument('--role', metavar='ID', type=validate_bot_role_id,
+                          help='当前工作区配置的 Bot 角色 ID，可用 ct agents 查询')
     delegate.add_argument('--mode', choices=('brief', 'workspace-read'),
                           help='为本次角色委派指定只读方式：brief 仅使用给定材料，workspace-read 读取绑定工作区')
     delegate.add_argument('--workspace')
@@ -167,7 +167,7 @@ def add_commands(commands, names=COLLAB_COMMANDS):
         source.add_argument('--prompt-file', dest='input_file', type=Path)
         command.add_argument('--title')
         command.add_argument('--json', dest='as_json', action='store_true')
-        command.add_argument('--role', metavar='ID', type=validate_partner_role_id,
+        command.add_argument('--role', metavar='ID', type=validate_bot_role_id,
                              help='按稳定 ID 选择机械执行角色')
         command.add_argument('--sandbox', choices=('read_only', 'workspace_write'))
         command.add_argument('--write', action='store_true')
@@ -206,7 +206,7 @@ def _report_start(client_factory, data_dir, cwd, target, title, role, sandbox, k
     except Exception:
         if attempt is not None:
             raise
-        # 上报不可用时，本地搭档继续执行。
+        # 上报不可用时，本地 Bot 继续执行。
         return None, None
 
 
@@ -271,7 +271,7 @@ def capabilities(root, data_dir, params, *, native=None):
     return dict(version=1, cwd=str(cwd), workspace=workspace, caller=caller,
                 agents=agents, collaboration=settings, collaboration_source=source,
                 mention_targets=mention_targets(settings, caller, agents) if workspace is not None else [],
-                partner_roles=partner_roles_for(settings) if settings is not None else {},
+                partner_roles=bot_roles_for(settings) if settings is not None else {},
                 delegation=dict(command='ct delegate', default_access='read_only',
                                 default_access_by_agent={'codex': 'danger_full_access'} if workspace else {},
                                 role_modes=['brief', 'workspace-read'],
@@ -296,7 +296,7 @@ def _delegate(params, data_dir, client_factory, context, *, native=None, setting
     workspace, cwd, registry = context
     owner = detect_caller(explicit=params.get('caller'))
     selected_role, agent = params['role'], params['agent']
-    role_id, kind, display = 'execution', 'execution', '执行搭档'
+    role_id, kind, display = 'execution', 'execution', BOT_ROLE_LABELS['execution']
     mode = params.get('mode')
     if mode and (not selected_role or params['write']):
         raise RunnerError('--mode 仅用于 --role，只支持只读委派，不能与 --write 一起使用')
@@ -306,29 +306,29 @@ def _delegate(params, data_dir, client_factory, context, *, native=None, setting
     if selected_role is not None:
         if workspace is None:
             raise RunnerError('按角色委派须先绑定工作区')
-        role_id = validate_partner_role_id(selected_role)
+        role_id = validate_bot_role_id(selected_role)
         if settings is None:
             settings, _ = effective_collaboration(workspace, cwd, registry=registry, data_dir=data_dir)
-        roles = partner_roles_for(settings)
+        roles = bot_roles_for(settings)
         selected = roles.get(role_id)
         if selected is None:
-            raise RunnerError(f'当前工作区不存在搭档角色 {role_id}，请用 ct agents 查看可用角色')
+            raise RunnerError(f'当前工作区不存在 Bot 角色 {role_id}，请用 ct agents 查看可用角色')
         kind, display = selected['kind'], selected['name']
         owner = owner or settings.get('default_owner')
-        configured = partner_bindings(settings, owner).get(role_id)
+        configured = bot_bindings(settings, owner).get(role_id)
         if not configured:
-            raise RunnerError(f'本机尚未绑定搭档角色 {role_id}')
+            raise RunnerError(f'本机尚未绑定 Bot 角色 {role_id}')
         if agent and agent != configured['agent']:
-            raise RunnerError(f'--agent 与搭档角色 {role_id} 的绑定不一致')
+            raise RunnerError(f'--agent 与 Bot 角色 {role_id} 的绑定不一致')
         agent = configured['agent']
     if params.get('read_only') and params['write']:
         raise RunnerError('--read-only 不能与 --write 一起使用')
     options = dict(agent=agent, **{key: (params[key] if params.get(key) is not None else configured.get(key))
                                 for key in ('model', 'effort', 'fast_mode')})
     if params.get('fast_mode') is True and agent != 'codex':
-        raise RunnerError('当前搭档不支持快速模式')
+        raise RunnerError('当前 Bot 不支持快速模式')
     options['fast_mode'] = agent == 'codex' and options['fast_mode'] is True
-    target = validate_role(options, '搭档', allow_foreground=True, allow_native=True)
+    target = validate_role(options, 'Bot', allow_foreground=True, allow_native=True)
     runtime_kind = ('peer' if mode == 'brief' else 'execution') if mode else kind
     peer = runtime_kind == 'peer'
     if peer and params['write']:
@@ -356,7 +356,7 @@ def _delegate(params, data_dir, client_factory, context, *, native=None, setting
         instructions = ('在独立只读会话中评估下列输入。只读取本次指定材料。'
                         '未经授权的内容或待确认事项写入结果，禁止自行委派。')
     header = FOREGROUND_PEER_HEADER if peer and not mode and agent == 'antigravity' else instructions + '\n\n'
-    defaults = partner_default_prompt(selected)
+    defaults = bot_default_prompt(selected)
     prompt = header + (defaults.lstrip() + '\n\n【本轮任务】\n' if defaults else '') + task
     if params['mechanical_acceptance']:
         prompt += '\n\n验收标准：' + params['mechanical_acceptance']
@@ -377,7 +377,7 @@ def _delegate(params, data_dir, client_factory, context, *, native=None, setting
         if runner is None:
             if os.environ.get('STEEP_TASK_ID') and os.environ.get('STEEP_NODE_ID') and not node:
                 raise RunnerError('无法将 Antigravity 委派关联到当前受管任务')
-            foreground = native.request_partner if native else request_foreground
+            foreground = native.request_bot if native else request_foreground
             result = foreground(client_factory, cwd=cwd, prompt=prompt, title=title, role=runtime_kind,
                                         sandbox=sandbox, workspace=workspace['id'] if workspace else None,
                                         model=target['model'],
@@ -395,11 +395,11 @@ def _delegate(params, data_dir, client_factory, context, *, native=None, setting
         else:
             result = runner.run(turn, lambda **_: None)
         if sys.platform == 'darwin' and result.exit_code == 71:
-            error = '当前会话的 macOS 沙箱阻止了搭档初始化其工具沙箱'
+            error = '当前会话的 macOS 沙箱阻止了 Bot 初始化其工具沙箱'
         else:
-            error = result.error or (f'搭档退出码为 {result.exit_code}' if result.exit_code else None)
+            error = result.error or (f'Bot 退出码为 {result.exit_code}' if result.exit_code else None)
         if not error and not result.text.strip():
-            error = '搭档未返回有效正文'
+            error = 'Bot 未返回有效正文'
         code = (result.exit_code if result.exit_code > 0 else 2) if error else 0
     except PermissionError:
         error = f'当前会话的权限阻止启动 {agent}'
@@ -430,18 +430,18 @@ def run(command, params, root, data_dir, client_factory, *, native=None):
     if command == 'matrix':
         print(json.dumps(dict(caller=owner, workspace=workspace['id'] if workspace else None,
                               default_owner=settings['default_owner'], default_roles=settings.get('default_roles', {}),
-                              **partner_bindings(settings, owner)), ensure_ascii=False))
+                              **bot_bindings(settings, owner)), ensure_ascii=False))
         return 0
 
     if not workspace:
         raise RunnerError('请先绑定当前工作区，再委派执行角色')
     routing = routing_for(workspace).get('execution', {})
     role = params['role'] or routing.get(owner, routing.get('*', settings.get('default_roles', {}).get('execution')))
-    if not role or partner_roles_for(settings).get(role, {}).get('kind') != 'execution':
+    if not role or bot_roles_for(settings).get(role, {}).get('kind') != 'execution':
         raise RunnerError('本机尚未设置有效的默认执行角色')
-    target = partner_bindings(settings, owner).get(role)
+    target = bot_bindings(settings, owner).get(role)
     if target is None:
-        raise RunnerError(f'本机尚未绑定搭档角色 {role}')
+        raise RunnerError(f'本机尚未绑定 Bot 角色 {role}')
     text = _payload(params['prompt'], params['input_text'], params['input_file'], cwd)
     if params['write'] and params['sandbox'] == 'read_only':
         raise RunnerError('--sandbox read_only 不能与 --write 一起使用')

@@ -50,7 +50,8 @@ let detailTab = "chat";
 let draftMode = false;
 let composer = null;
 const drafts = new Map();
-const roleLabels = {owner: "主 Agent", peer: "方案搭档", execution: "执行搭档"};
+const botLabel = "Bot";
+const roleLabels = {owner: "主 Agent", peer: `方案 ${botLabel}`, execution: `执行 ${botLabel}`};
 let stepsOpen = false;
 let refreshPending = false;
 const expandedNodes = new Set();
@@ -4288,7 +4289,7 @@ function addressableText(value) {
 
 const mentionAddressSeparator = /^[\s、，,]+/;
 const addressAssignment = /(?:请|麻烦|拜托|让|由|叫|找|安排|交给|交由|委派给|委托给|用|\b(?:please|ask|have|let|delegate[ \t]+to))[ \t]*(?=@)/giu;
-const cancelledAddress = /^(?:(?:先|暂时|现在|这轮|本轮)\s*)?(?:请\s*)?(?:不要|不用|无需|不必|不需要|别|勿|禁止)\s*(?:(?:启动|运行|调用|叫)(?:\s*(?:本轮|这次|此任务|本次协作|协作|搭档|它))?\s*$|参与|接手|回复|响应|委派|派单|(?:做|执行|处理)(?:这件事|此任务|本轮))/u;
+const cancelledAddress = /^(?:(?:先|暂时|现在|这轮|本轮)\s*)?(?:请\s*)?(?:不要|不用|无需|不必|不需要|别|勿|禁止)\s*(?:(?:启动|运行|调用|叫)(?:\s*(?:本轮|这次|此任务|本次协作|协作|(?:这个\s*)?(?:Bot|搭档)|它))?\s*$|参与|接手|回复|响应|委派|派单|(?:做|执行|处理)(?:这件事|此任务|本轮))/iu;
 const cancelledAddressEnglish = /^(?:please\s+)?(?:do not|don['’]t|never)\s+(?:start|run|invoke|reply|delegate)(?:\s+(?:this|at all|now))?\s*$/iu;
 const exampleAddress = /^(?:这段|此处|以下|下文|这)?(?:是|只是|仅是|仅为|用作)?(?:一个|个)?\s*(?:示例|举例|例如|比如|例子|举个例子|假如|假设|演示|用法|语法|引用|for example\b|such as\b|suppose\b|e\.g\.)/iu;
 
@@ -4366,12 +4367,12 @@ function resolveDirectAddressing(prepared, targets) {
   function remember(at, address, requested) {
     if (!explicitTaskText(visible, address?.end ?? requested.end, targets)) return;
     const token = visible.slice(at, address?.end ?? requested.end);
-    if (address?.options.length > 1) throw new Error(`协作对象「${token}」重名，请从候选选择或使用显式标识。`);
+    if (address?.options.length > 1) throw new Error(`Bot「${token}」重名，请从候选选择或使用显式标识。`);
     const target = address?.options[0];
     if (!target || (requested && (target.id !== requested.id || target.kind !== requested.kind))) {
-      throw new Error(`协作对象「${token}」已变化或不存在，请重新选择。`);
+      throw new Error(`Bot「${token}」已变化或不存在，请重新选择。`);
     }
-    if (!target.available) throw new Error(`协作对象「${target.label}」当前不可用。`);
+    if (!target.available) throw new Error(`Bot「${target.label}」当前不可用。`);
     const key = `${target.kind}:${target.id}`;
     if (!found.has(key)) found.set(key, {at, target});
   }
@@ -4402,7 +4403,7 @@ async function submitDirectPayload(view, body, original) {
   }
   const bridge = window.webkit?.messageHandlers?.steepMentionGrant;
   if (!bridge?.postMessage) throw new Error(permission ? "请在本机 OneSteep 中使用此权限。" :
-    "请在本机 OneSteep 中发起明确的搭档协作。");
+    "请在本机 OneSteep 中点名 Bot 发起协作。");
   let payload = body;
   if (collaborating) {
     const fingerprint = JSON.stringify([scope, original, body]);
@@ -4434,7 +4435,7 @@ function directMentionPicker(input, view, onChoice = () => {}, onRoster = () => 
   panel.hidden = true;
   list.id = "direct-mention-targets";
   list.setAttribute("role", "list");
-  list.setAttribute("aria-label", "协作对象和项目文件");
+  list.setAttribute("aria-label", "Bot 和项目文件");
   status.setAttribute("role", "status");
   input.setAttribute("aria-controls", list.id);
   input.setAttribute("aria-autocomplete", "list");
@@ -4547,7 +4548,7 @@ function directMentionPicker(input, view, onChoice = () => {}, onRoster = () => 
     options = [...(view.run || fileOnly ? [] : directMentionChoices(fragment, catalog || [])), ...fileOptions];
     if (!options.length && (loading || fileRequest)) {
       replace(list);
-      message(status, fileRequest ? "正在查找项目文件…" : "正在读取协作对象…");
+      message(status, fileRequest ? "正在查找项目文件…" : "正在读取 Bot…");
       show();
       return;
     }
@@ -4562,7 +4563,7 @@ function directMentionPicker(input, view, onChoice = () => {}, onRoster = () => 
       option.tabIndex = -1;
       option.disabled = !target.available;
       option.addEventListener("mousedown", (event) => event.preventDefault());
-      const kind = target.kind === "agent" ? "Agent" : target.kind === "file" ? target.relative : "搭档";
+      const kind = target.kind === "file" ? target.relative : botLabel;
       const identifier = target.kind !== "file" && repeatedMentionLabel(target, catalog) ? ` · @${target.kind}:${target.id}` : "";
       const avatar = target.kind === "role" ?
         workspaceRoleAvatar({name: target.label, avatar: target.avatar}, "mention-role-avatar") :
@@ -4643,7 +4644,7 @@ function directMentionPicker(input, view, onChoice = () => {}, onRoster = () => 
     loading = controller;
     searchFiles(fragment);
     replace(list);
-    message(status, "正在读取协作对象…");
+    message(status, "正在读取 Bot…");
     show();
     request(`/v2/direct/mention-targets?${parameters}`, {signal: controller.signal}).then(({targets}) => {
       if (loading !== controller || !input.isConnected) return;
@@ -4691,6 +4692,8 @@ function directMentionPicker(input, view, onChoice = () => {}, onRoster = () => 
     input.setRangeText("@", fileAt, fileAt, "end");
     input.dispatchEvent(new Event("input", {bubbles: true}));
   }, onInput(event) {
+    // Esc 只收起当前这次输入的候选，编辑后允许再次查找相同的名称。
+    if (dismissed && dismissed !== signature()) dismissed = "";
     if (event.inputType === "insertFromPaste") {
       dismissed = signature();
       reset();
@@ -4848,8 +4851,8 @@ async function sendDirectDraft(view, draft, queued = false, {replaceTurn = null}
     if (prepared) {
       let roster;
       try { roster = await request(`/v2/direct/mention-targets?${new URLSearchParams(scope)}`); }
-      catch (failure) { throw new Error(`无法读取协作对象 · ${failure.message}`); }
-      if (!Array.isArray(roster?.targets)) throw new Error("收到无效的协作对象清单，请重试。");
+      catch (failure) { throw new Error(`无法读取 Bot · ${failure.message}`); }
+      if (!Array.isArray(roster?.targets)) throw new Error("收到无效的 Bot 清单，请重试。");
       addressed = resolveDirectAddressing(prepared, mentionRoster(roster));
     }
     const attachments = [], images = [];

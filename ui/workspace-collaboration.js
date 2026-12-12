@@ -89,7 +89,7 @@ async function encodeWorkspaceRoleAvatar(file) {
 
 function buildRoleLibrary({request, models}) {
   const endpoint = "/v2/roles";
-  const partners = {...backgroundAgents, antigravity: "Antigravity CLI"};
+  const botClients = {...backgroundAgents, antigravity: "Antigravity CLI"};
   const defaultsByRole = {
     peer: {kind: "peer"},
     execution: {kind: "execution"},
@@ -135,7 +135,7 @@ function buildRoleLibrary({request, models}) {
   function agentDetails(spec) {
     if (!spec?.agent) return el("span", "muted", "未配置");
     const model = spec.model && spec.model !== "follow_client" ? modelLabel({id: spec.model}) : "跟随客户端";
-    return el("div", "workspace-collab-agent", el("strong", null, partners[spec.agent] || clean(spec.agent)),
+    return el("div", "workspace-collab-agent", el("strong", null, botClients[spec.agent] || clean(spec.agent)),
       el("div", "workspace-collab-metadata", el("span", "workspace-collab-model", model)));
   }
 
@@ -192,7 +192,7 @@ function buildRoleLibrary({request, models}) {
         const model = target?.model && target.model !== "follow_client" ? modelLabel({id: target.model}) : "";
         const item = el("button", "workspace-collab-role-item", workspaceRoleAvatar(role),
           el("span", "workspace-collab-role-item-name", el("strong", null, role.name), el("code", null, "@role:" + id)),
-          target ? el("span", "workspace-collab-role-item-model", model || partners[target.agent]) : null);
+          target ? el("span", "workspace-collab-role-item-model", model || botClients[target.agent]) : null);
         item.type = "button";
         item.setAttribute("data-role-id", id);
         item.setAttribute("aria-current", String(activeRole === id));
@@ -379,7 +379,7 @@ function buildRoleLibrary({request, models}) {
     fields.append(el("div", "workspace-collab-row workspace-collab-edit-heading",
       el("h4", null, creating ? "新建角色" : "角色详情"), remove),
       el("div", "workspace-collab-edit-identity", avatarEditor(sync), identity));
-    const defaultBinding = partnerEditor(draft.target, (spec) => { draft.target = spec; }, sync);
+    const defaultBinding = botBindingEditor(draft.target, (spec) => { draft.target = spec; }, sync);
     fields.append(el("div", "workspace-collab-default-editor", el("h4", null, "默认执行者"),
       defaultBinding.element),
       el("div", "workspace-collab-brief", el("label", null, "默认提示词（可选）", purpose), hint,
@@ -447,10 +447,10 @@ function buildRoleLibrary({request, models}) {
     return row;
   }
 
-  function partnerEditor(initial, change, sync) {
+  function botBindingEditor(initial, change, sync) {
     let spec = initial;
     const note = el("p", "muted", "Antigravity CLI 以只读方式受委派。");
-    const picker = rolePicker(models, spec, {agents: partners, followClient: true,
+    const picker = rolePicker(models, spec, {agents: botClients, followClient: true,
       optionalAgent: true, onChange: update});
     picker.element.querySelector("select").setAttribute("aria-label", "默认执行客户端");
     function update(field) {

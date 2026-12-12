@@ -8,7 +8,7 @@ from threading import Event, RLock, Thread
 from time import monotonic
 from uuid import uuid4
 
-from ..collaboration_matrix import validate_partner_role_id
+from ..collaboration_matrix import BOT_ROLE_LABELS, validate_bot_role_id
 from ..util import RunnerError, canonical, digest
 
 PATH = '/api/v2/foreground-delegation'
@@ -135,10 +135,10 @@ class ForegroundDelegations:
             ('effort', 80, True), ('workspace', 80, True), ('task_id', 64, True), ('node_id', 64, True),
             ('role_id', 32, True), ('role_name', 80, True))}
         kind = body['role']
-        role_id = validate_partner_role_id(fields['role_id'] or kind)
-        name = (fields['role_name'] or ('方案搭档' if kind == 'peer' else '执行搭档')).strip()
+        role_id = validate_bot_role_id(fields['role_id'] or kind)
+        name = (fields['role_name'] or BOT_ROLE_LABELS[kind]).strip()
         if any(char in name for char in '\r\n\t'):
-            raise RunnerError('搭档显示名须为单行文字')
+            raise RunnerError('Bot 显示名须为单行文字')
         fields.update(role=kind, role_id=role_id, role_name=name, sandbox='read_only')
         if bool(fields['task_id']) != bool(fields['node_id']):
             raise RunnerError('委派任务关联需要任务与节点标识')
