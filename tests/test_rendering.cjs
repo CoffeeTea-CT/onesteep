@@ -324,6 +324,19 @@ test("inline formatting renders code and links recursively and groups quoted par
     "3m 12s | 12.4s");
 });
 
+test("历史附件只显示名字，不能从日志建立本地打开动作", () => {
+  const context = load();
+  for (const kind of ["file", "dir"]) {
+    context.kind = kind;
+    const chip = vm.runInContext('directAttachmentLabel({kind, name:"历史附件.md"}, "fixture")', context);
+    assert.equal(chip.tagName, "span");
+    assert.equal(chip.children.at(-1), "历史附件.md");
+    assert.match(chip.title, /仅显示名称/);
+    assert.equal(chip.dataset.filePath, undefined);
+    assert.deepEqual(Object.keys(chip.listeners), []);
+  }
+});
+
 test("user messages link web addresses and preserve typed code and local paths", () => {
   const context = load();
   context.message = [
@@ -337,6 +350,27 @@ test("user messages link web addresses and preserve typed code and local paths",
   assert.deepEqual(Array.from(anchors, anchor => anchor.href), [
     "https://example.test/a", "https://example.test/b", "https://example.test/wiki/Foo_(bar)",
   ]);
+});
+
+test("飞书文档后的中文括注保留在正文，其他网址与明确指定的目标不截断", () => {
+  const context = load();
+  const wiki = "https://demo.feishu.cn/wiki/AbC123";
+  const doc = "https://demo.larksuite.com/docx/XYZ456";
+  context.message = "对照" + wiki + "（参考附件），见" + doc + "（补充说明）。";
+  for (const expression of ['userMessageBody(message, "pre-line")', 'markdown(message, true, "/workspace").children[0]']) {
+    const nodes = vm.runInContext(expression, context).children;
+    const anchors = nodes.filter(node => node?.tagName === "a");
+    assert.deepEqual(Array.from(anchors, node => node.href), [wiki, doc]);
+    assert.equal(Array.from(nodes, node => typeof node === "string" ? node : node.children.join("")).join(""), context.message);
+  }
+  for (const raw of ["https://example.test/wiki/ABC（原文）", wiki + "?name=文件（副本）", wiki + "/章节（下）",
+                     "https://demo.feishu.cn.example.test/wiki/ABC（原文）", wiki + "(part)"]) {
+    context.raw = raw;
+    assert.equal(vm.runInContext("plainWebLink(raw).href", context), new URL(raw).href);
+  }
+  context.markdownLink = "[原文](" + wiki + "（原文）)";
+  const explicit = vm.runInContext('userMessageBody(markdownLink, "pre-line").children', context).find(node => node?.tagName === "a");
+  assert.equal(explicit.href, new URL(wiki + "（原文）").href);
 });
 
 test("message web links preserve punctuation, code and local document targets", () => {

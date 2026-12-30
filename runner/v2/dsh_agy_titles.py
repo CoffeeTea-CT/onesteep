@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 from tempfile import TemporaryDirectory
@@ -19,47 +20,14 @@ _DSH_TITLE_CONTROLS = re.compile(r'[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\
                                  r'\u2060-\u2064\u2066-\u206f\ufeff]')
 _DSH_DISABLED = ('session-title-llm', 'goal-round-driver', 'schedule', 'mcp-manager', 'remote-access',
                  'session-telemetry-otel', 'otel')
-
-# 使用 DSH 的持久化句柄以及投影服务。原生持久化包负责单写者锁、压缩与落盘，
-# 无需启动 Agent、恢复中断轮次或重新生成自动标题。
-_DSH_RENAME_PLUGIN = r"""
-import { realpathSync, writeFileSync } from 'node:fs'
-
-export function apply(ctx, config) {
-  void rename().then(
-    result => writeFileSync(config.receipt, JSON.stringify(result), { flag: 'wx' }),
-    error => writeFileSync(config.receipt, JSON.stringify({
-      error: error?.name === 'SessionAlreadyOwnedError' ? 'in_use' : 'failed',
-    }), { flag: 'wx' }),
-  )
-
-  async function rename() {
-    if (typeof ctx.sessionProjectionCache.coldSnapshot !== 'function') return { error: 'unsupported' }
-    const handle = await ctx.sessionPersistence.open(config.id, 'write')
-    try {
-      const header = handle.header
-      if (handle.id !== config.id || header.id !== config.id || header.origin === 'subagent' ||
-          header.delegationDepth || realpathSync(header.cwd) !== config.cwd) return { error: 'identity' }
-      const { events } = await handle.read()
-      const previous = events.findLast(event => event.type === 'session/title')
-      let committed = events
-      if (previous?.data.title !== config.title || previous.data.source?.kind !== 'user') {
-        const row = {
-          type: 'session/title', seq: events.length, time: Date.now(),
-          data: { title: config.title, messageSeqs: [], source: { kind: 'user' } },
-        }
-        await handle.append([row])
-        await handle.flush()
-        committed = [...events, row]
-      }
-      const projection = ctx.sessionProjectionCache.coldSnapshot(header, handle.inheritedEventCount, committed)
-      return { id: config.id, title: projection?.values?.title }
-    } finally {
-      await handle.close()
-    }
-  }
+_RENAME_ERRORS = {
+    'in_use': '此会话正在 DeepSeek Harness 中打开，请关闭原会话后重试',
+    'identity': 'DeepSeek Harness 会话身份或工作目录已变更',
+    'unsupported': '当前 DeepSeek Harness SDK 未开放原生标题投影',
+    'conflict': '原会话标题已变化，请重新打开重命名查看最新标题',
+    'incomplete': '会话记录尚未完整保存，请在 DeepSeek Harness 中核对并关闭会话后重试',
+    'projection': '标题已写入原会话，但原生列表尚未更新，请用相同标题重试',
 }
-"""
 
 
 def dsh_rename_unavailable(thread, *, home=None):
@@ -70,7 +38,7 @@ def dsh_rename_unavailable(thread, *, home=None):
     return None
 
 
-def _run_dsh_title(executable, root, cwd, thread_id, title):
+def _run_dsh_title(executable, root, cwd, thread_id, title, *, history=None):
     with TemporaryDirectory(prefix='steep-dsh-title-') as temporary:
         scratch = Path(temporary)
         home = scratch / 'home'
@@ -83,16 +51,19 @@ def _run_dsh_title(executable, root, cwd, thread_id, title):
         (scratch / 'storage/session_projcache').symlink_to(projections, target_is_directory=True)
         # 仅将隔离的官方 SDK 连接至已核验的会话及其投影区域。
         plugin = scratch / 'rename.mjs'
-        plugin.write_text(_DSH_RENAME_PLUGIN, encoding='utf-8')
+        shutil.copyfile(Path(__file__).with_name('dsh_rename_plugin.mjs'), plugin)
         receipt = scratch / 'receipt.json'
         patch = scratch / 'profile.json'
+        config = dict(id=thread_id, cwd=str(cwd), title=title, receipt=str(receipt))
+        if history is not None:
+            config['expected'] = history['title'] if history.get('explicit_title') else None
         patches = [dict(id=name, disabled=True) for name in _DSH_DISABLED]
         patches += [
             dict(id='session-persistence-jsonl', config=dict(root=str(root / 'sessions'))),
             dict(id='storage-json', config=dict(root=str(scratch / 'storage'))),
             dict(insert=[dict(id='steep-native-title', name=str(plugin),
                               inject=['sessionPersistence', 'sessionTitle', 'sessionProjectionCache'],
-                              config=dict(id=thread_id, cwd=str(cwd), title=title, receipt=str(receipt)))]),
+                              config=config)]),
         ]
         patch.write_text(json.dumps(patches, ensure_ascii=False), encoding='utf-8')
         env = dict(HOME=str(home), TMPDIR=str(scratch / 'tmp'), CODEX_HOME=str(scratch / 'codex'),
@@ -139,13 +110,10 @@ def rename_dsh(thread_id, title, thread, *, home=None):
         sources = list(_session_files(root, thread_id))
         if len(sources) != 1 or sources[0][1] != path:
             raise RunnerError('DeepSeek Harness 会话来源已变更或存在重复身份')
-        result = _run_dsh_title(dsh_executable(home), root, cwd, thread_id, title)
-        if isinstance(result, dict) and result.get('error') == 'in_use':
-            raise RunnerError('此会话正在 DeepSeek Harness 中打开，请关闭原会话后重试')
-        if isinstance(result, dict) and result.get('error') == 'identity':
-            raise RunnerError('DeepSeek Harness 会话身份或工作目录已变更')
-        if isinstance(result, dict) and result.get('error') == 'unsupported':
-            raise RunnerError('当前 DeepSeek Harness SDK 未开放原生标题投影')
+        result = _run_dsh_title(dsh_executable(home), root, cwd, thread_id, title, history=thread.get('_history'))
+        error = result.get('error') if isinstance(result, dict) else None
+        if isinstance(error, str) and error in _RENAME_ERRORS:
+            raise RunnerError(_RENAME_ERRORS[error])
         if not isinstance(result, dict) or result != {'id': thread_id, 'title': title}:
             raise RunnerError('DeepSeek Harness 未返回有效的原生改名回执')
         summary = dsh_session_summary(thread_id, home)

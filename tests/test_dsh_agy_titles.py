@@ -70,6 +70,17 @@ class DshAgyTitlesTests(TestCase):
             with self.assertRaisesRegex(RunnerError, '原生标题投影尚未更新'):
                 rename_dsh(self.thread_id, '新标题', thread, home=self.home)
 
+    def test_title_input_accepts_text_and_numbered_first_message_before_rename(self):
+        self._fixture()
+        path = self.home / '.dsh/storages/session_projcache/sessions' / (self.thread_id + '.json')
+        path.parent.mkdir(parents=True)
+        for first in ('原始输入', {'seq': 0, 'text': '原始输入'}):
+            rows = {'titleInput': {'val': {'first': first}}}
+            path.write_text(json.dumps(dict(version=7, record=dict(identity={'cwd': str(self.cwd)}, rows=rows))))
+            summary = dsh_session_summary(self.thread_id, self.home)
+            self.assertEqual(summary['title'], '原始输入')
+            self.assertFalse(summary['explicit_title'])
+
     def test_antigravity_disable_reason_names_the_correct_native_client(self):
         for native_cli, reason in ((True, 'CLI.* /rename'), (False, 'IDE.*会话菜单')):
             thread = dict(native_cli=native_cli)
@@ -105,5 +116,12 @@ class DshAgyTitlesTests(TestCase):
         self.assertEqual((renamed[-1]['type'], renamed[-1]['data']),
                          ('session/title', dict(title=title, messageSeqs=[], source=dict(kind='user'))))
         self.assertEqual(dsh_session_summary(self.thread_id, self.home)['title'], title)
+        stale = dict(thread, _history=dict(explicit_title=True, title='其他窗口改名前的旧标题'))
+        with self.assertRaisesRegex(RunnerError, '标题已变化'):
+            rename_dsh(self.thread_id, '不应覆盖', stale, home=self.home)
+        self.assertEqual(list(_records(path)), renamed)
+        projection = self.home / '.dsh/storages/session_projcache/sessions' / (self.thread_id + '.json')
+        projection.unlink()  # 模拟事件已经落盘而投影未保存，重试只能补投影。
         self.assertEqual(rename_dsh(self.thread_id, title, thread, home=self.home), title)
         self.assertEqual(list(_records(path)), renamed)
+        self.assertEqual(dsh_session_summary(self.thread_id, self.home)['title'], title)

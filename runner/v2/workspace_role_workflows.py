@@ -66,11 +66,12 @@ def _index(directory, name):
     return entries, raw
 
 
-def _catalog_name(workspace, root):
+def _catalog_name(registry, workspace, root, *, legacy_id=None):
     info = os.fstat(root)
     birth = getattr(info, 'st_birthtime_ns', getattr(info, 'st_birthtime', ''))
-    identity = os.fsencode(workspace['path']) + f'\0{info.st_dev}:{info.st_ino}:{birth}'.encode()
-    return f'{workspace["id"]}-{sha256(identity).hexdigest()[:32]}.json'
+    binding = registry.binding(workspace['id'])
+    identity = os.fsencode(workspace['path']) + f'\0{binding}:{birth}'.encode()
+    return f'{legacy_id or workspace["id"]}-{sha256(identity).hexdigest()[:32]}.json'
 
 
 def _index_revision(name, raw):
@@ -105,7 +106,7 @@ def _read_catalog(registry, workspace, root, name, *, locked=False, migrate=True
             return entries, raw
         for legacy_id, current_id in registry.legacy_ids.items():
             if current_id == workspace['id']:
-                entries, raw = _index(catalog, _catalog_name(dict(workspace, id=legacy_id), root))
+                entries, raw = _index(catalog, _catalog_name(registry, workspace, root, legacy_id=legacy_id))
                 if raw is not None:
                     break
     if raw is None:
@@ -229,7 +230,7 @@ def read_for(registry, workspace_id, workflow_id=None):
             workspace = _workspace(registry, workspace_id)
             with _workspace_directory(workspace) as root:
                 _verify_root(registry, workspace, root)
-                name = _catalog_name(workspace, root)
+                name = _catalog_name(registry, workspace, root)
                 entries, raw = _read_catalog(registry, workspace, root, name)
                 result = _response(registry, workspace, root, entries, name, raw,
                                    entry=_find(entries, workflow_id) if workflow_id is not None else None)
@@ -248,7 +249,8 @@ def validate_role_removals(registry, workspace_id, previous_catalog, next_catalo
             workspace = _workspace(registry, workspace_id)
             with _workspace_directory(workspace) as root:
                 _verify_root(registry, workspace, root)
-                entries, _ = _read_catalog(registry, workspace, root, _catalog_name(workspace, root), migrate=False)
+                name = _catalog_name(registry, workspace, root)
+                entries, _ = _read_catalog(registry, workspace, root, name, migrate=False)
                 for item in _summaries(registry, workspace, root, entries):
                     if item.get('problem'):
                         raise RunnerError(f'无法检查「{item["title"]}」的角色引用，请先修复文件或移除登记')
@@ -404,7 +406,7 @@ def write_for(registry, body):
         with _workspace_directory(workspace, lock=True) as root:
             with registry.lock, process_lock(registry.write_lock):
                 _verify_root(registry, workspace, root)
-                name = _catalog_name(workspace, root)
+                name = _catalog_name(registry, workspace, root)
                 entries, raw = _read_catalog(registry, workspace, root, name, locked=True)
                 if body['revision'] != _index_revision(name, raw):
                     raise RunnerError('流程登记已更新，请刷新后重试')

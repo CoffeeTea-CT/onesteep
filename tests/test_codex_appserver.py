@@ -6,10 +6,13 @@ import textwrap
 import time
 import unittest
 from threading import Event, Thread
+from unittest.mock import Mock
 
 from runner.codex_appserver import (
     CodexAppServer,
+    CodexAppServerCancelled,
     CodexAppServerEOF,
+    CodexAppServerProtocolError,
 )
 
 
@@ -127,6 +130,169 @@ class CodexAppServerTests(unittest.TestCase):
         self.assertEqual(processes, [server.process])
         self.assertTrue((self.log_dir / "codex-app-server.stderr.log").exists())
 
+    def test_initial_name_is_confirmed_on_same_connection_before_session_and_input(self):
+        server = self.make_server(
+            """
+            start = recv()
+            assert start['method'] == 'thread/start'
+            cwd = start['params']['cwd']
+            assert start['params'] == {'cwd': cwd, 'model': 'fixture', 'sandbox': 'workspace-write'}
+            respond(start, {'thread': {'id': 'fresh', 'cwd': cwd, 'ephemeral': False,
+                                       'turns': [], 'name': None, 'preview': ''},
+                            'sandbox': {'type': 'workspaceWrite'}})
+            name = recv()
+            assert name['method'] == 'thread/name/set'
+            assert name['params'] == {'threadId': 'fresh', 'name': '采购进度'}
+            send({'method': 'thread/started', 'params': {'thread': {'id': 'unrelated'}}})
+            send({'method': 'thread/name/updated', 'params': {'threadId': 'fresh'}})
+            send({'id': 'check', 'method': 'fixture/check', 'params': {}})
+            assert recv() == {'id': 'check', 'result': {'ok': True}}
+            respond(name, {})
+            turn = recv()
+            assert turn['method'] == 'turn/start'
+            assert turn['params'] == {'threadId': 'fresh', 'input': [{'type': 'text', 'text': '完整问题'}]}
+            respond(turn, {'turn': {'id': 't'}})
+            send({'method': 'turn/completed', 'params': {
+                'threadId': 'fresh', 'turn': {'id': 't', 'status': 'completed'}}})
+            """
+        )
+        events = []
+        result = server.run_turn(
+            "完整问题", "fixture", None, initial_thread_name="采购进度", verify_sandbox=True,
+            on_request=lambda method, params: {"ok": method == "fixture/check"},
+            on_notification=lambda method, params: events.append((method, params)),
+        )
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["thread_id"], "fresh")
+        methods = [method for method, _ in events]
+        self.assertLess(methods.index("thread/name/updated"), methods.index("steep/session"))
+        self.assertEqual(dict(events)["steep/session"]["title"], "采购进度")
+
+    def test_only_a_fresh_thread_from_start_response_can_be_named(self):
+        for title, thread, expected in [
+            ("   ", {"id": "new"}, None),
+            ("新标题", {"id": "old", "name": "原生标题"}, "原生标题"),
+            ("新标题", {"id": "tmp", "ephemeral": True}, None),
+            ("新标题", {"id": "other", "cwd": "/other"}, None),
+            ("新标题", {"id": "old", "turns": [{"id": "t"}]}, None),
+            ("新标题", {"id": "old", "preview": "已有内容"}, None),
+            ("新标题", {"id": "fork", "forkedFromId": "parent"}, None),
+            ("新标题", {}, None),
+        ]:
+            with self.subTest(thread=thread):
+                server = CodexAppServer("fixture", self.cwd, None)
+                server.process = Mock()
+                sessions = []
+
+                def request(method, params, **options):
+                    notify = options["on_notification"]
+                    if method == "thread/start":
+                        notify("thread/started", {"thread": {"id": "only-notified"}})
+                        return {"thread": thread}
+                    self.assertEqual(method, "turn/start")
+                    notify("turn/completed", {"turn": {"id": "t", "status": "completed"}})
+                    return {"turn": {"id": "t"}}
+
+                server.request = request
+                server.run_turn("提问", "fixture", None, initial_thread_name=title,
+                    on_notification=lambda method, params: sessions.append(params) if method == "steep/session" else None)
+                self.assertEqual(len(sessions), 1)
+                if expected:
+                    self.assertEqual(sessions[0]["title"], expected)
+                else:
+                    self.assertNotIn("title", sessions[0])
+
+    def test_initial_name_rejection_and_late_response_do_not_retry_or_claim_success(self):
+        server = self.make_server(
+            """
+            for code in (-32601, -32000, None):
+                start = recv()
+                assert start['method'] == 'thread/start'
+                respond(start, {'thread': {'id': 'fresh'}})
+                name = recv()
+                assert name['method'] == 'thread/name/set'
+                if code is not None:
+                    send({'id': name['id'], 'error': {'code': code, 'message': 'unavailable'}})
+                turn = recv()
+                assert turn['method'] == 'turn/start'
+                assert turn['params'] == {'threadId': 'fresh', 'input': [{'type': 'text', 'text': '原始输入'}]}
+                if code is None:
+                    respond(name, {})
+                respond(turn, {'turn': {'id': 't'}})
+                send({'method': 'turn/completed', 'params': {
+                    'threadId': 'fresh', 'turn': {'id': 't', 'status': 'completed'}}})
+            """
+        )
+        for case in ("unsupported", "rejected", "timeout"):
+            with self.subTest(case=case):
+                events = []
+                result = server.run_turn("原始输入", "fixture", None, initial_thread_name="建议标题",
+                    on_notification=lambda method, params: events.append((method, params)))
+                self.assertEqual(result["status"], "completed")
+                self.assertNotIn("title", dict(events)["steep/session"])
+
+    def test_initial_name_cancellation_and_disconnect_stop_before_session_or_input(self):
+        for cancel in (True, False):
+            with self.subTest(cancel=cancel):
+                server = self.make_server(
+                    f"""
+                    start = recv()
+                    respond(start, {{'thread': {{'id': 'fresh'}}}})
+                    name = recv()
+                    assert name['method'] == 'thread/name/set'
+                    if {cancel!r}:
+                        send({{'method': 'fixture/cancel', 'params': {{}}}})
+                        assert not recv()
+                    """
+                )
+                events = []
+                try:
+                    with self.assertRaises(CodexAppServerCancelled if cancel else CodexAppServerEOF):
+                        server.run_turn("提问", "fixture", None, initial_thread_name="标题",
+                            cancelled=lambda: "fixture/cancel" in events,
+                            on_notification=lambda method, params: events.append(method))
+                finally:
+                    server.close()
+                self.assertNotIn("steep/session", events)
+
+    def test_initial_name_waits_for_permission_and_effort_checks(self):
+        for fields, options in [
+            ({"sandbox": {"type": "readOnly"}}, {"verify_sandbox": True}),
+            ({"sandbox": {"type": "workspaceWrite", "writableRoots": ["/other"]}}, {"verify_writable_roots": []}),
+            ({"reasoningEffort": "persistent"}, {}),
+        ]:
+            with self.subTest(fields=fields):
+                server = CodexAppServer("fixture", self.cwd, None)
+                server.process = Mock()
+                server.request = Mock(return_value={"thread": {"id": "fresh"}, **fields})
+                with self.assertRaises(CodexAppServerProtocolError):
+                    server.run_turn("提问", "fixture", None, initial_thread_name="标题", **options)
+                self.assertEqual([call.args[0] for call in server.request.call_args_list], ["thread/start"])
+
+    def test_cancellation_at_start_or_name_reply_stops_even_if_rpc_already_returned(self):
+        for cancel_at in ("thread/start", "thread/name/set"):
+            with self.subTest(cancel_at=cancel_at):
+                server = CodexAppServer("fixture", self.cwd, None)
+                server.process = Mock()
+                cancelled = Event()
+                notify = Mock()
+
+                def request(method, params, **options):
+                    if method == cancel_at:
+                        cancelled.set()
+                    if method == "thread/start":
+                        return {"thread": {"id": "fresh"}}
+                    self.assertEqual(method, "thread/name/set")
+                    self.assertIs(options["cancelled"](), True)
+                    return {}
+
+                server.request = Mock(side_effect=request)
+                with self.assertRaises(CodexAppServerCancelled):
+                    server.run_turn("提问", "fixture", None, initial_thread_name="标题",
+                        on_notification=notify, cancelled=cancelled.is_set, cancel_before_turn=True)
+                self.assertEqual(server.request.call_args.args[0], cancel_at)
+                notify.assert_not_called()
+
     def test_turn_steer_uses_expected_active_turn_and_only_text_input(self):
         server = self.make_server(
             """
@@ -209,6 +375,7 @@ class CodexAppServerTests(unittest.TestCase):
             "gpt-6-luna",
             "low",
             thread_id="thr-old",
+            initial_thread_name="续聊不改名",
             approval_policy="on-request",
             on_request=lambda method, params: requests.append((method, params)) or {"decision": "accept"},
             on_notification=lambda method, params: notifications.append((method, params)),

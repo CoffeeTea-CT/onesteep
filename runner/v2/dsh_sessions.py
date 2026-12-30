@@ -137,6 +137,8 @@ def _summary(session_id, path, sig, projection, projection_sig):
                 projected_title = value('title')
                 explicit_title = isinstance(projected_title, str) and bool(projected_title.strip())
                 title = projected_title if explicit_title else _as_object(value('titleInput')).get('first')
+                if isinstance(title, dict):
+                    title = title.get('text')  # 新版 DSH 将首条输入保存为 {seq, text}。
                 selection = _as_object(value('modelSelection'))
                 model, effort = _selection(_as_object(selection.get('lastUsed')))
                 return identity['cwd'], title if isinstance(title, str) else '', value('agentPreset'), model, effort, explicit_title

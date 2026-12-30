@@ -47,8 +47,9 @@ def verify_app(app, version):
     if (info.get('CFBundleShortVersionString') != version or info.get('CFBundleVersion') != version
             or (resources / 'runtime/VERSION').read_text().strip() != version):
         raise ValueError(f'App 版本与预期的 {version} 不一致')
-    if not (resources / 'runtime/runner/v2/dsh_native_steer_plugin.mjs').is_file():
-        raise ValueError(f'{APP_NAME} App 缺少 DeepSeek Harness 直接对话插件')
+    for plugin in ('dsh_native_steer_plugin.mjs', 'dsh_rename_plugin.mjs'):
+        if not (resources / 'runtime/runner/v2' / plugin).is_file():
+            raise ValueError(f'{APP_NAME} App 缺少 DeepSeek Harness 插件 {plugin}')
     launcher = resources / SERVICE_NAME
     if (info.get('SteepServiceExecutable') != SERVICE_NAME or not launcher.is_file()
             or launcher.is_symlink() or not os.access(launcher, os.X_OK)):

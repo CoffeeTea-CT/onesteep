@@ -133,6 +133,56 @@ class DirectTests(unittest.TestCase):
         cat = local_models(self.root, self.home)['claude_code']
         self.assertEqual(cat['models'][1]['efforts'], [])
 
+    def test_codex_attachment_title_uses_the_first_request_line_without_altering_the_turn(self):
+        scope = str(uuid4())
+        path = self.write('workspace/Primary-Project/local notes.docx', '内容')
+        self.direct.files.authorize(scope, [str(path)])
+        catalog = {'codex': dict(default_model='follow_client', default_effort=None, fast_mode=False,
+                                 available=True, models=[])}
+        cases = [
+            ('\n> 文件：资料.md\n> 引用内容\n\n核对库存\t差异\n第二行', '核对库存 差异'),
+            ('', '附件对话'), ('> 只有引用', '附件对话'),
+            ('正文' * 60, '正文' * 40), ('清理\x00控制符', '清理 控制符'),
+            ('请检查 api_key=fixture-example', '请检查 api_key=[已隐藏]'),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text[:20]), patch('runner.v2.direct_chat.local_models', return_value=catalog), \
+                    patch('runner.v2.direct_chat.Thread'), patch('runner.v2.direct_chat.CodexAppServer') as factory:
+                body = dict(agent='codex', workspace=self.project_id, text=text,
+                            context_paths=[dict(path=str(path), kind='file')])
+                run_id = self.direct.send(body, scope)['run_id']
+                job = self.direct.jobs.pop(run_id)
+                factory.return_value.run_turn.return_value = dict(status='completed', text='')
+                self.direct._run_codex(job)
+                call = factory.return_value.run_turn.call_args
+                self.assertEqual(call.kwargs['initial_thread_name'], expected)
+                self.assertIn(str(path), call.args[0])
+                self.assertTrue(call.args[0].endswith('</RUNNER_CONTEXT_PATHS>\n\n' + text))
+                self.assertEqual(call.kwargs['input_items'][0]['text'], call.args[0])
+                call.kwargs['on_notification']('steep/session', {'thread_id': str(uuid4()), 'title': expected})
+                self.assertEqual(self.direct.events[-1]['title'], expected)
+                self.assertNotIn('title_unconfirmed', self.direct.events[-1])
+
+    def test_only_new_codex_chats_with_local_context_get_an_initial_name(self):
+        scope = str(uuid4())
+        self.direct.files.authorize(scope, [str(self.pm)])
+        choice = dict(default_model='follow_client', default_effort=None, fast_mode=False, available=True, models=[])
+        sid = str(uuid4())
+        for agent, existing, attach, expected in [
+                ('codex', None, True, '读取项目'), ('codex', None, False, None),
+                ('codex', sid, True, None), ('claude_code', None, True, None)]:
+            with self.subTest(agent=agent, existing=existing, attach=attach), \
+                    patch('runner.v2.direct_chat.local_models', return_value={agent:choice}), \
+                    patch('runner.v2.direct_chat.Thread'), \
+                    patch.object(self.direct, '_get', return_value=dict(workspace=self.project_id, cwd=str(self.pm))):
+                body = dict(agent=agent, workspace=self.project_id, thread_id=existing, text='读取项目',
+                            context_paths=[dict(path=str(self.pm), kind='dir')] if attach else [])
+                job = self.direct.jobs.pop(self.direct.send(body, scope)['run_id'])
+                self.assertEqual(job.get('initial_thread_name'), expected)
+                self.direct._bind(job, existing or str(uuid4()))
+                self.assertNotIn('title', self.direct.events[-1])
+                self.assertEqual(bool(self.direct.events[-1].get('title_unconfirmed')), expected is not None)
+
     def test_read_only_native_indexes_and_transcripts(self):
         sid, cc, blocked, guardian = (str(uuid4()) for _ in range(4))
         def line(event, payload):

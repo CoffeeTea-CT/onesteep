@@ -28,11 +28,13 @@ node --test tests/*.cjs tests/*_test.mjs
 
 `package_app.py` 为部署器生成仅含应用的内部 ZIP 和 `release/LATEST`。对外下载的分享包另含新手教程和许可证，不能拿它替换内部 ZIP。请勿把账号配置、运行数据或个人工作区一起分发。
 
-为 Apple 芯片的 2.28.1 生成分享包时，请先核对依赖版本和许可文件。完成上述构建后，在仓库根目录运行以下命令。
+涉及 DeepSeek Harness 会话标题时，在已安装 DSH 的 Mac 上再运行 `STEEP_TEST_NATIVE_DSH_TITLE=1 python -B -m unittest tests.test_dsh_agy_titles`。测试在临时目录内创建原生会话，验证写锁、改名、冲突保护与列表恢复。打包后要用包内解释器和代码复验，检查原生用例确实运行。
+
+为 Apple 芯片的 2.28.8 生成分享包时，请先核对依赖版本和许可文件。完成上述构建后，在仓库根目录运行以下命令。
 
 ```sh
 uv run --no-project --python 3.12 python -B package_app.py --app "$HOME/Library/Caches/OneSteep/build.nosync/OneSteep.app"
 uv run --no-project --python 3.12 python -B package_share.py
 ```
 
-上传 `release/OneSteep-2.28.1-macOS-arm64.zip` 及对应的 `.sha256` 文件。用空白工作区检查初始化路径，并核对分享包里的离线图文、提示词、手动指引、代码签名和依赖许可。发布前扫描内嵌压缩包、运行时配置和说明文档，确认不含构建者的个人路径或真实数据。
+上传 `release/OneSteep-2.28.8-macOS-arm64.zip` 及对应的 `.sha256` 文件。用空白工作区检查初始化路径，并核对分享包里的离线图文、提示词、手动指引、代码签名和依赖许可。发布前扫描内嵌压缩包、运行时配置和说明文档，确认不含构建者的个人路径或真实数据。

@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from runner.codex_appserver import CodexAppServer
-from runner.v2.direct_chat import DirectChat, codex_turns
+from runner.v2.direct_chat import DirectChat, codex_turns, context_prompt
+from runner.v2.workspace_collaboration import wrap_agent_prompt
 
 
 TURN_ID = str(UUID(int=1, version=4))
@@ -43,6 +44,53 @@ def image(url):
 
 
 class CodexMessageTimelineTest(unittest.TestCase):
+    def test_local_attachments_reopen_as_names_without_paths_or_new_file_access(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = context_prompt('核对库存', [(root / '表格 "A".docx', 'file'), (root / '旧资料', 'dir')])
+            wrapped = wrap_agent_prompt(raw, '模拟额外说明')
+            turn, = self.decode(root, [event('task_started'), event('user_message', message=wrapped),
+                response('user', 'first', [text(wrapped)]), event('task_complete', last_agent_message='已核对')])
+        self.assertEqual(turn['text'], '核对库存')
+        self.assertEqual(turn['paths'], [dict(kind='file', name='表格 "A".docx'), dict(kind='dir', name='旧资料')])
+        self.assertNotIn(str(root), json.dumps(turn, ensure_ascii=False))
+        self.assertNotIn('RUNNER_CONTEXT_PATHS', str(turn))
+
+    def test_attachment_only_round_keeps_its_reply_and_the_next_request_separate(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = context_prompt('', [(root / '资料.md', 'file')])
+            first, second = self.decode(root, [event('task_started'), response('user', 'first', [text(raw)]),
+                event('user_message', message=raw), event('task_complete', last_agent_message='已收到文件'),
+                event('task_started', NEXT_TURN_ID), response('user', 'other', [text('继续')], turn_id=NEXT_TURN_ID),
+                event('task_complete', NEXT_TURN_ID, last_agent_message='已处理')])
+        self.assertEqual((first['text'], first['reply'], first['paths']),
+                         ('', '已收到文件', [dict(kind='file', name='资料.md')]))
+        self.assertEqual((second['text'], second['reply']), ('继续', '已处理'))
+        self.assertNotIn('paths', second)
+
+    def test_image_echo_does_not_duplicate_label_or_remove_adjacent_document(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = context_prompt('看附件', [(root / '截图.png', 'file'), (root / '表格.xlsx', 'file')])
+            turn, = self.decode(root, [event('task_started'), event('user_message', message=raw),
+                response('user', 'first', [text(raw), image(INLINE)]), event('task_complete')])
+        self.assertEqual(turn['images'], [INLINE])
+        self.assertEqual(turn['paths'], [dict(kind='file', name='表格.xlsx')])
+
+    def test_malformed_context_is_not_an_attachment(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            valid = context_prompt('看附件', [(root / 'example.txt', 'file')])
+            for raw in (valid.replace('用户附加的本机路径', '示例'),
+                        valid.replace(str(root), '..'), valid.replace('- 文件 "', '- 文件 "错误" "'),
+                        valid.replace('example.txt', r'\ud800'),
+                        context_prompt('看附件', [(root / str(i), 'dir') for i in range(33)])):
+                with self.subTest(raw=raw[:80]):
+                    turn, = self.decode(root, [response('user', 'first', [text(raw)])])
+                    self.assertNotIn('paths', turn)
+                    self.assertEqual(turn['text'], '看附件')
+
     def test_input_echoes_progress_and_pure_image_supplement_follow_native_order(self):
         with TemporaryDirectory() as folder:
             directory = Path(folder)

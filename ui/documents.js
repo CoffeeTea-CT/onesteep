@@ -657,7 +657,8 @@ function docLink(path, cwd, label, location = {}) {
   bindFileReference(chip, {path, cwd, scope, lineStart, lineEnd,
     open: () => documents.open(path, cwd, {...location, scope, locateSource: true})});
   const badge = /\.(?:tsx?|jsx?)$/i.exec(name)?.[0].slice(1, 3).toUpperCase();
-  const glyph = /\.(?:xlsx|xls|csv)$/i.test(name) ? "sheet" :
+  const glyph = /\.(?:zip|7z|rar|tar|tar\.gz|tgz)$/i.test(name) ? "folder" :
+    /\.(?:xlsx|xls|csv)$/i.test(name) ? "sheet" :
     /\.(?:md|markdown|docx|pptx|pdf|txt)$/i.test(name) ? "document" : "code";
   chip.prepend(badge ? el("span", `dsh-file-badge is-${badge.toLowerCase()}`, badge) :
     icon(glyph));

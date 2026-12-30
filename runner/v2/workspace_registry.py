@@ -1,14 +1,51 @@
 """本机目录登记。绑定已有项目只更新 App 的本地登记文件。"""
+from hashlib import sha256
 import json
+import os
 from os.path import normpath
 from pathlib import Path
-from stat import S_ISDIR
 from threading import RLock
 from uuid import UUID, uuid4
 
 from ..util import RunnerError, atomic, process_lock
 from .legacy_workspaces import migrate_registration
 from .workspace_files import protected
+from .workspace_volume import volume_uuid
+
+
+def _directory(path):
+    """Take the directory number and volume identity from one non-symlink handle."""
+    try:
+        if not hasattr(os, 'O_NOFOLLOW_ANY') and path.resolve(strict=True) != path:
+            return None
+        flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, 'O_NOFOLLOW_ANY', os.O_NOFOLLOW)
+        fd = os.open(path, flags)
+        try:
+            info = os.fstat(fd)
+            return info.st_dev, info.st_ino, volume_uuid(fd)
+        finally:
+            os.close(fd)
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def _matches(row, identity):
+    if identity is None or identity[1] != row['inode']:
+        return False
+    # 注册过卷 UUID 后，读不到或不匹配时不能退回可能被复用的设备号。
+    if 'volume_uuid' in row:
+        return bool(identity[2]) and identity[2] == row['volume_uuid']
+    return 'binding' not in row and identity[0] == row['device']
+
+
+def _binding(row):
+    # 旧版草稿、置顶、回复标记和工作流书签已使用此值，升级后保持不变。
+    return row.get('binding') or f"{row['device']}:{row['inode']}"
+
+
+def _legacy_identity(path):
+    identity = _directory(path)
+    return identity[:2] if identity else None
 
 
 class WorkspaceRegistry:
@@ -29,6 +66,7 @@ class WorkspaceRegistry:
         self._aliases = {}
         source = Path(legacy_root).resolve() if legacy_root else self.root
         self._migrate(source if source != self.data_dir / 'workspace' else None)
+        self._upgrade_volumes()
 
     @property
     def legacy_ids(self):
@@ -59,16 +97,6 @@ class WorkspaceRegistry:
                 and not self.data_dir.is_relative_to(path) and path != Path.home().resolve())
 
     @staticmethod
-    def _identity(path):
-        try:
-            info = path.stat(follow_symlinks=False)
-            if S_ISDIR(info.st_mode) and path.resolve() == path:
-                return info.st_dev, info.st_ino
-        except (OSError, RuntimeError, ValueError):
-            pass
-        return None
-
-    @staticmethod
     def _public(row):
         return {key: row[key] for key in ('id', 'name', 'path')}
 
@@ -85,14 +113,37 @@ class WorkspaceRegistry:
             if isinstance(current, dict) and current.get('version') == 3:
                 return
             entries, aliases = migrate_registration(
-                current, legacy_root, allowed=self._allowed, identity=self._identity, valid_id=self._id)
+                current, legacy_root, allowed=self._allowed, identity=_legacy_identity, valid_id=self._id)
             self._save(entries, aliases=aliases)
+
+    def _upgrade_volumes(self):
+        # 旧登记没有卷标识。只有原设备号和 inode 均能核实时才补录，不凭路径猜测。
+        upgrades = {}
+        for row in self._read().values():
+            if 'volume_uuid' in row or not row['active'] or self._in_sync_directory(Path(row['path'])):
+                continue
+            identity = _directory(Path(row['path']))
+            if _matches(row, identity) and identity[2]:
+                upgrades[row['id'], row['path']] = dict(volume_uuid=identity[2], binding=_binding(row))
+        if not upgrades:
+            return
+        try:
+            with process_lock(self.write_lock):
+                current, stamp = self._load()
+                if stamp != self._registered_at:
+                    return
+                for row in current['workspaces']:
+                    if update := upgrades.pop((row['id'], row['path']), None):
+                        row.update(update)
+                self._write(current)
+        except (OSError, RunnerError):
+            # 并发登记或磁盘不可写时沿用原校验，下次初始化再试。
+            return
 
     def _available(self, row):
         if row.get('active') is False or self._in_sync_directory(Path(row['path'])):
             return False
-        identity = self._identity(Path(row['path']))
-        return identity is not None and identity == (row['device'], row['inode'])
+        return _matches(row, _directory(Path(row['path'])))
 
     def _stamp(self):
         try:
@@ -127,6 +178,9 @@ class WorkspaceRegistry:
             entries[workspace] = dict(id=workspace, name=path.name, path=str(path),
                                       device=row.get('device'), inode=row.get('inode'),
                                       active=row.get('active') is not False)
+            for field in ('volume_uuid', 'binding'):
+                if field in row:
+                    entries[workspace][field] = row[field]
             paths.add(str(path))
         return entries
 
@@ -147,8 +201,15 @@ class WorkspaceRegistry:
 
     def list(self, *, include_binding=False):
         with self.lock:
-            return [dict(self._public(row), binding=f"{row['device']}:{row['inode']}") if include_binding else
+            return [dict(self._public(row), binding=_binding(row)) if include_binding else
                     self._public(row) for row in self._read().values() if self._available(row)]
+
+    def binding(self, workspace):
+        with self.lock:
+            row = self._read().get(workspace)
+            if not row or not self._available(row):
+                raise RunnerError('工作区已解绑或不可用，请重新选择')
+            return _binding(row)
 
     def get(self, workspace):
         if not isinstance(workspace, str):
@@ -207,9 +268,11 @@ class WorkspaceRegistry:
             return self._public(match) if match and self._available(match) else None
 
     def _save(self, entries, *, aliases=None):
+        self._write({'version': 3, 'workspaces': list(entries.values()),
+                     'legacy_ids': self._aliases if aliases is None else aliases})
+
+    def _write(self, data):
         try:
-            data = {'version': 3, 'workspaces': list(entries.values()),
-                    'legacy_ids': self._aliases if aliases is None else aliases}
             atomic(self.file, (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode())
         except OSError as exc:
             raise RunnerError('无法保存本机工作区登记') from exc
@@ -250,11 +313,18 @@ class WorkspaceRegistry:
                 if create:
                     path.mkdir()
                     created = True
-                identity = self._identity(path)
+                identity = _directory(path)
                 if identity is None:
                     raise RunnerError('请选择已存在的本机目录')
-                record = prior or dict(id=f'ws-{uuid4()}', name=path.name, path=str(path))
-                record = dict(record, device=identity[0], inode=identity[1], active=True)
+                device, inode, volume = identity
+                if prior and 'volume_uuid' in prior and not volume:
+                    raise RunnerError('暂时无法核验工作区所在磁盘，请确认磁盘可访问后重试')
+                record = dict(id=prior['id'] if prior else f'ws-{uuid4()}', name=path.name, path=str(path),
+                              device=device, inode=inode, active=True)
+                if volume:
+                    record['volume_uuid'] = volume
+                    record['binding'] = (_binding(prior) if prior and _matches(prior, identity) else
+                                         sha256(f'{volume}:{inode}'.encode()).hexdigest())
                 entries[record['id']] = record
                 self._save(entries)
                 return self._public(record)

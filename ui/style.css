@@ -22,8 +22,8 @@
   --accent-hover: #6834CA;
   --link: #6940C6;
   --link-hover: #542AAE;
-  --file-link: var(--link);
-  --file-link-hover: var(--link-hover);
+  --content-link: var(--link);
+  --content-link-hover: var(--link-hover);
   --on-accent: #FFFFFF;
   --selection: rgba(138,92,245,.18);
   --focus-ring: rgba(138,92,245,.22);
@@ -134,6 +134,8 @@
   --accent-hover: #403C36;
   --link: #534634;
   --link-hover: #774827;
+  --content-link: #0964D0;
+  --content-link-hover: #064EA6;
   --on-accent: var(--bg-app);
   --selection: rgba(124, 93, 55, .19);
   --focus-ring: rgba(107, 83, 49, .34);
@@ -167,6 +169,8 @@
   --accent-hover: #DAD3C8;
   --link: #E2CCAA;
   --link-hover: #F1DDC5;
+  --content-link: #86BDF9;
+  --content-link-hover: #B4D8FF;
   --selection: rgba(218, 191, 149, .24);
   --focus-ring: rgba(213, 189, 153, .40);
   --shadow: 0 12px 36px rgba(0, 0, 0, .45);
@@ -1080,7 +1084,6 @@ details[open] > summary .direct-session-project-chevron { transform: rotate(0); 
   font-weight: 400; font-size: 1.08em; line-height: 0;
   vertical-align: -.08em; margin-inline: .07em -.43em;
 }
-:root[data-style="suci"] .direct-agent .prose a { text-decoration: underline; text-underline-offset: .18em; }
 :root[data-style="suci"] .direct-agent .prose table { font-variant-numeric: tabular-nums; }
 .dsh-process-row summary {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 0; list-style: none;
@@ -1573,12 +1576,12 @@ details[open] > summary .direct-session-project-chevron { transform: rotate(0); 
   border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--bg-subtle);
 }
 .dsh-file-ref {
-  padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--file-link);
+  padding: 1px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--content-link);
   text-align: left; line-height: 1.45; font-weight: inherit; cursor: pointer;
 }
 .prose .dsh-file-ref { padding-block: 0; font: inherit; vertical-align: baseline; }
 .prose .dsh-file-ref .dsh-file-name { align-self: baseline; }
-.dsh-file-ref:hover { background: var(--bg-subtle); color: var(--file-link-hover); }
+.dsh-file-ref:hover { background: var(--bg-subtle); color: var(--content-link-hover); }
 .dsh-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsh-file-badge { display: grid; place-items: center; width: 14px; height: 14px; flex: 0 0 14px;
   border-radius: 3px; background: var(--bg-subtle); color: inherit; font-size: 8px; font-weight: 700; }
@@ -1588,6 +1591,42 @@ details[open] > summary .direct-session-project-chevron { transform: rotate(0); 
   text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 .dsh-ext-link:hover { color: var(--link-hover); text-decoration-color: currentColor; }
+/* 素瓷的网页和文件共用正文链接色，用下划线和图标区分。导航沿用原配色。 */
+:root[data-style="suci"] :is(.dsh-ext-link, .doc-prose a:is([href^="https://" i], [href^="http://" i])) {
+  color: var(--content-link); font-weight: 400; overflow-wrap: anywhere; text-decoration-color: currentColor;
+}
+:root[data-style="suci"] :is(.dsh-ext-link, .doc-prose a:is([href^="https://" i], [href^="http://" i])):is(:hover, :focus-visible) {
+  color: var(--content-link-hover); text-decoration-color: currentColor;
+}
+/* 窄不换行空格让箭头跟随网址末尾。站内会话跳转和编辑区不添加外链标识。 */
+:root[data-style="suci"] .dsh-ext-link[target="_blank"]::after { content: "\202F\2197\FE0E" / ""; font-family: "PingFang SC", sans-serif; }
+:root[data-style="suci"] .dsh-user-paths { max-width: 100%; justify-content: flex-end; }
+:root[data-style="suci"] :is(.dsh-file-ref, .dsh-user-paths .dsh-context-name, .dsh-context-path:not(.is-unavailable),
+    .chat-files > .text-button, .composer-file:not(:has(img))) {
+  color: var(--content-link); border: 0; background: transparent;
+  font-weight: 400; gap: 4px; overflow-wrap: anywhere;
+}
+:root[data-style="suci"] .prose .dsh-file-ref {
+  /* 末行基线和后面的正文对齐，并给全角标点留出宽度。 */
+  display: inline-block; position: relative; line-height: inherit;
+  padding: 0 0 0 17px; margin-inline: 2px; max-width: calc(100% - 1em - 4px);
+}
+:root[data-style="suci"] .prose .dsh-file-name { white-space: normal; overflow: visible; }
+:root[data-style="suci"] .prose .dsh-file-ref :is(.icon, .dsh-file-badge) {
+  position: absolute; left: 0; top: 4px; top: calc(.5lh - 7px); background: transparent;
+}
+:root[data-style="suci"] .prose .dsh-file-ref .dsh-file-badge { top: 5px; }
+/* 文件列给图标和可读的标题留出空间，过宽时只让表格独立滚动。 */
+:root[data-style="suci"] .prose td:has(> .dsh-file-ref:only-child) { min-width: clamp(10.5em, 26cqi, 13em); }
+:root[data-style="suci"] .prose-table:has(.dsh-file-ref) td:has(> code):not(:has(.dsh-file-ref)) { min-width: 7em; }
+:root[data-style="suci"] .prose td > .dsh-file-ref:only-child { margin-inline: 0; max-width: 100%; text-wrap: balance; }
+:root[data-style="suci"] .prose td .dsh-file-name { text-wrap: inherit; }
+:root[data-style="suci"] .dsh-context-path .dsh-file-ref { padding: 0; }
+:root[data-style="suci"] .dsh-context-name { overflow-wrap: anywhere; }
+:root[data-style="suci"] .chat-files > .text-button { white-space: normal; max-width: 100%; }
+:root[data-style="suci"] :is(.dsh-file-ref, .chat-files > .text-button):is(:hover, :focus-visible) {
+  color: var(--content-link-hover); background: transparent; text-decoration: underline; text-underline-offset: .18em;
+}
 .dsh-context-remove:hover { background: var(--bg-subtle); color: var(--ink); }
 .dsh-context-remove .icon { width: 14px; height: 14px; }
 .dsh-updated-docs:not([hidden]), .dsh-user-paths { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }

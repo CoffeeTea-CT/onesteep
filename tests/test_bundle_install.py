@@ -62,6 +62,7 @@ class BundleInstallTests(unittest.TestCase):
         plugin = resources / 'runtime/runner/v2/dsh_native_steer_plugin.mjs'
         plugin.parent.mkdir(parents=True)
         plugin.touch()
+        plugin.with_name('dsh_rename_plugin.mjs').touch()
         (contents / 'Info.plist').write_bytes(plistlib.dumps(
             {'CFBundleIdentifier': identity, 'CFBundleVersion': version, 'CFBundleShortVersionString': version,
              'CFBundleName': location.stem, 'CFBundleDisplayName': location.stem,

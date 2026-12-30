@@ -136,6 +136,24 @@ test("打开历史后异步读取 Claude 摘要，圆环点击可重试且保留
   assert.equal(run("view.contextUsage.used_tokens"), 46_831);
 });
 
+test("首轮立即采用已确认的原生标题，续聊保留已有名称", () => {
+  const run = fixture(true);
+  run(`
+    function receive(id, text, title, existing) {
+      const view = emptyDirectView("fixture");
+      if (existing) view.thread = {id, agent: "codex", title: existing};
+      direct.runs.set(id, {view, turn: {text}, cursor: 0});
+      directEvent({run_id:id, id, agent:"codex", cursor:1, kind:"thread", title});
+      return view.thread.title;
+    }
+  `);
+  assert.equal(run('receive("a", "", "附件对话")'), "附件对话");
+  assert.equal(run('receive("b", "> 引文\\n\\n正文", "正文")'), "正文");
+  assert.equal(run('receive("c", "普通提问")'), "普通提问");
+  assert.equal(run('receive("d", "新问题", "新名字", "已改名")'), "已改名");
+  assert.equal(run('receive("e", "")'), "图片对话");
+});
+
 test("续聊后替换计量，其他会话和回放旧事件各自隔离", () => {
   const run = fixture(true);
   run(`

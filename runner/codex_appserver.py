@@ -280,6 +280,34 @@ class CodexAppServer:
             seen.add(cursor)
             params = {**params, "cursor": cursor}
 
+    def _initial_thread_title(self, started, name, *, on_request, on_notification, cancelled):
+        """只给本次 start 回执确认的空会话命名，返回原生端已确认的标题。"""
+        thread = (started or {}).get("thread") or {}
+        identity = thread.get("id")
+        cwd = str(self.cwd)
+        if (not isinstance(identity, str) or not identity.strip() or identity != identity.strip()
+                or thread.get("ephemeral", False) is not False
+                or thread.get("cwd", cwd) != cwd or started.get("cwd", cwd) != cwd):
+            return None
+        existing = thread.get("name")
+        if existing not in (None, ""):
+            return existing if isinstance(existing, str) and existing.strip() else None
+        if thread.get("turns") or thread.get("preview") or thread.get("forkedFromId"):
+            return None
+        try:
+            self.request(
+                "thread/name/set", {"threadId": identity, "name": name}, timeout=2,
+                on_request=on_request, on_notification=on_notification, cancelled=cancelled,
+            )
+        except CodexAppServerRPCError as exc:
+            if exc.method != "thread/name/set":
+                raise
+            return None
+        except CodexAppServerTimeout:
+            # 旧版可能没有此方法或未及时回执，继续同一线程的首轮，不重试。
+            return None
+        return name
+
     def run_turn(
         self,
         prompt: str,
@@ -303,6 +331,8 @@ class CodexAppServer:
         on_turn_ready: Callable[[str, str], Any] | None = None,
         approvals_reviewer: str | None = None,
         permission_profile: str | None = None,
+        *,
+        initial_thread_name: str | None = None,
     ) -> dict[str, Any]:
         """创建/恢复线程并运行一轮，返回模型文本和协议状态。"""
         # 持续任务的时限由原生 Codex 管理。握手、目录、单次 RPC 和取消确认仍有各自的超时。
@@ -320,7 +350,9 @@ class CodexAppServer:
                 and (not isinstance(approval_policy, dict) or set(approval_policy) != {"granular"}
                      or not isinstance(approval_policy["granular"], dict))):
             raise ValueError("approval_policy 值不受 app-server schema 支持")
-        preflight_cancelled = cancelled if cancel_before_turn else None
+        initial_name = (initial_thread_name.strip()
+                        if thread_id is None and isinstance(initial_thread_name, str) else "")
+        preflight_cancelled = cancelled if cancel_before_turn or initial_name else None
         if self.process is None:
             if preflight_cancelled is None:
                 self.start()
@@ -379,7 +411,8 @@ class CodexAppServer:
                     return
             if method == "thread/started":
                 thread = params.get("thread") or {}
-                state["thread_id"] = thread.get("id") or state["thread_id"]
+                # 回执确认后，等待命名等 RPC 时到达的其他线程通知不能改变发送目标。
+                state["thread_id"] = state["thread_id"] or thread.get("id")
             elif method == "turn/started":
                 state["turn_id"] = turn.get("id") or state["turn_id"]
             elif method == "item/started":
@@ -471,6 +504,16 @@ class CodexAppServer:
                 if (not isinstance(roots, list) or not all(isinstance(path, str) for path in roots)
                         or {Path(path).resolve() for path in roots} != {Path(path).resolve() for path in verify_writable_roots}):
                     raise CodexAppServerProtocolError("Codex 未确认本轮额外可写目录")
+        session_title = None
+        if initial_name:
+            if cancelled is not None and cancelled():
+                raise CodexAppServerCancelled("本轮已取消")
+            session_title = self._initial_thread_title(
+                thread_result, initial_name, on_request=on_request,
+                on_notification=notification, cancelled=cancelled,
+            )
+            if cancelled is not None and cancelled():
+                raise CodexAppServerCancelled("本轮已取消")
         if on_notification is not None:
             on_notification(
                 "steep/session",
@@ -482,6 +525,7 @@ class CodexAppServer:
                     "reasoning_effort": effort,
                     "instruction_sources": state["instruction_sources"],
                     "approval_policy": state["approval_policy"],
+                    **({"title": session_title} if session_title else {}),
                 },
             )
 

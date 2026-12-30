@@ -5,7 +5,7 @@
 ## 先确认你拿到了什么
 
 1. 点屏幕左上角的苹果菜单，选「关于本机」。这份应用包适用于 **Apple 芯片（M 系列）和 macOS 13 或更新版本**。如果写的是 Intel，别用这个包。AI 客户端可能另有系统要求。
-2. 打开 [OneSteep 官方发布页](https://github.com/CoffeeTea-CT/onesteep/releases)，在对应版本的 **Assets** 下下载 `OneSteep-2.28.1-macOS-arm64.zip`。下方的 Source code 是给开发者的源码，解压后没有应用。
+2. 打开 [OneSteep 官方发布页](https://github.com/CoffeeTea-CT/onesteep/releases)，在对应版本的 **Assets** 下下载 `OneSteep-2.28.8-macOS-arm64.zip`。下方的 Source code 是给开发者的源码，解压后没有应用。
 3. 在「访达 → 下载」里双击 ZIP。看到「先读我」、提示词和带叶子图标的 OneSteep，就拿对了。访达可能会隐藏 .app 后缀。
 4. 准备一个能在这台 Mac 上独立使用的 AI 客户端。只需一个。OneSteep 不提供模型额度，发送内容会由所选客户端按它的设置和服务条款处理，可能产生费用。不要把账号、验证码或 API 密钥发到对话里。
 
@@ -23,7 +23,7 @@
 
 我的目标是在一个新建的空白文件夹里，接通一个已经登录的 AI，收到第一条回复。先问我现在到了哪一步。不要假装能看到或操作我的电脑。
 
-1. 先核对我的 Mac 芯片、系统版本、下载来源和文件名。这个 2.28.1 分享包适用于 Apple 芯片和 macOS 13 或更新版本。下载页是 https://github.com/CoffeeTea-CT/onesteep/releases 。如果下载的是 Source code，请带我去 Assets 里找 macOS-arm64.zip。若有终端权限，可以在我指定的 ZIP 上只读计算 SHA-256，和同一版发布页给出的值核对。来源不明、校验不符、系统报告恶意软件或损坏时立即停下。
+1. 先核对我的 Mac 芯片、系统版本、下载来源和文件名。这个 2.28.8 分享包适用于 Apple 芯片和 macOS 13 或更新版本。下载页是 https://github.com/CoffeeTea-CT/onesteep/releases 。如果下载的是 Source code，请带我去 Assets 里找 macOS-arm64.zip。若有终端权限，可以在我指定的 ZIP 上只读计算 SHA-256，和同一版发布页给出的值核对。来源不明、校验不符、系统报告恶意软件或损坏时立即停下。
 2. 请带我在访达打开个人“应用程序”文件夹（~/Applications），将解压出来的 OneSteep.app 拖进去，再从这里双击打开。如果出现同名应用替换提示，先停下来让我核对，不覆盖文件。说明首次启动会登记后台服务并创建本机命令。不要关闭系统安全功能，不要使用 sudo、xattr 或绕过系统限制。需要登录、确认来源或授权时，让我自己操作。
 3. 问我已经能使用 Codex、Claude Code、Antigravity 和 DeepSeek Harness 中的哪一个。只选一个先试。没有可用客户端时，先带我去对应官方页面安装并在原客户端登录，确认能收到回复。说明模型请求可能产生费用。不要索取、查看、粘贴或保存我的密码、密钥、验证码、令牌或账号配置文件。
 4. 确认 OneSteep 左下角显示“本机在线”。带我在“直接对话”点“新建空白工作区…”，命名“我的第一个项目”，选好位置后点“创建目录”。已有工作区时从“项目”旁的“管理”进入。不要绑定整个个人主目录、下载目录或含私人资料的文件夹。

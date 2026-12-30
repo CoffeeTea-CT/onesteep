@@ -1101,6 +1101,9 @@ function webLink(label, href) {
 }
 
 function plainWebLink(rawUrl) {
+  // 飞书文档标识后紧跟的中文括注属于正文。其他路径、查询参数和显式 Markdown 目标保留原样。
+  const doc = rawUrl.match(/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com)\/(?:wiki|docx?|docs|sheets|base|slides)\/[\w-]+\/?(?=（)/i);
+  if (doc) rawUrl = doc[0];
   const closingBrackets = { ")": "(", "]": "[", "}": "{", "）": "（", "】": "【",
     "》": "《", "」": "「", "』": "『", "”": "“", "’": "‘" };
   const punctuation = /[.,!?;:，。；、：！？…]/u;
@@ -3384,6 +3387,10 @@ function directImage(url, path, scope, view, turn, imageIndex, label = "对话�
 function directAttachmentLabel({path, name, kind}, scope) {
   if (kind !== "dir" && isDocPath(path)) return docLink(path, null, name, {scope});
   const chip = el("span", "dsh-context-name", icon(kind === "dir" ? "folder" : "document"), name);
+  if (!path) {
+    chip.title = name + " · 历史附件，仅显示名称";
+    return chip;
+  }
   const open = kind === "file" ? () => documents.open(path, null, {scope}) : null;
   return bindFileReference(chip, {path, scope, open});
 }
@@ -5612,7 +5619,8 @@ function directEvent(event) {
     active.cursor = event.cursor;
   }
   if (event.kind === "thread") {
-    view.thread ||= {id: event.id, agent: event.agent, cwd: event.cwd, workspace:view.workspace, title: turn.text.slice(0, 70) || "图片对话",
+    view.thread ||= {id: event.id, agent: event.agent, cwd: event.cwd, workspace:view.workspace,
+      title: event.title || turn.text.slice(0, 70) || (event.title_unconfirmed ? "附件对话" : "图片对话"),
       native_cli: Boolean(event.native_cli)};
     turn.model = event.model;
     turn.effort = event.effort;
@@ -5621,6 +5629,7 @@ function directEvent(event) {
       conversationTrail.visit(view);
       renderDirectHeader(view);
       renderDirectComposer(view);
+      if (event.title_unconfirmed) notice("Codex 未确认会话标题，两边的名称可能暂时不同。");
     }
   } else if (event.kind === "question" || event.kind === "question_resolved") {
     if (window.directQuestions && directViewSupports(view, "questions")) {

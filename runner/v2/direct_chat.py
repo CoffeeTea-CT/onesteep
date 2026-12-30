@@ -69,6 +69,7 @@ from .session_open import INLINE_IMAGE_TYPES, dsh_resume_argv, open_antigravity_
 _IMAGE = re.compile(r'data:image/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+')
 _CODEX_SOURCES = ('vscode', 'cli', 'appServer')
 _CONTEXT_START = '<RUNNER_CONTEXT_PATHS>\n'
+_CONTEXT_HEADER = '用户附加的本机路径（在原位置读取）：\n'
 _CONTEXT_END = '\n</RUNNER_CONTEXT_PATHS>\n\n'
 _BOT_RECEIPTS = '本轮已点名的只读 Bot 回执\n'
 _LEGACY_BOT_RECEIPTS = '本轮已点名的只读搭档回执\n'
@@ -112,9 +113,51 @@ def user_request(text):
 def context_prompt(text, paths):
     if not paths:
         return text
-    return _CONTEXT_START + '用户附加的本机路径（在原位置读取）：\n' + '\n'.join(
+    return _CONTEXT_START + _CONTEXT_HEADER + '\n'.join(
         f'- {"目录" if kind == "dir" else "文件"} {json.dumps(str(path), ensure_ascii=False)}'
         for path, kind in paths) + _CONTEXT_END + text
+
+
+def _codex_attachment_labels(raw):
+    """从首条输入恢复展示名。历史文本不能提供本机文件访问权限。"""
+    if not isinstance(raw, str) or _CONTEXT_START not in raw:
+        return []
+    prefix = _CONTEXT_START + _CONTEXT_HEADER
+    message = unwrap_agent_prompt(raw)
+    if not message.startswith(prefix):
+        return []
+    body, end, _ = message[len(prefix):].partition(_CONTEXT_END)
+    if not end or len(body) > 256 * 1024:
+        return []
+    rows = body.split('\n')
+    if len(rows) > 32:
+        return []
+    labels = []
+    for row in rows:
+        match = re.fullmatch(r'- (文件|目录) (".*")', row)
+        if not match:
+            return []
+        try:
+            value = json.loads(match[2])
+        except ValueError:
+            return []
+        # 仅做词法解析。不要 resolve、检查文件、返回绝对路径或重建原授权。
+        if not isinstance(value, str) or not value.startswith('/') or '\x00' in value:
+            return []
+        name = safe_text(Path(value).name)
+        if name in ('', '.', '..') or re.search(r'[\ud800-\udfff]', name):
+            return []
+        labels.append(dict(kind='dir' if match[1] == '目录' else 'file', name=name))
+    return labels
+
+
+def _codex_attachment_title(text):
+    # 只看包装之前的用户正文。引用可能含有文件路径或别的会话原文。
+    for raw in safe_text(text).splitlines():
+        line = ' '.join(re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', raw).split())
+        if line and line != '>' and not line.startswith('> '):
+            return line[:80].rstrip()
+    return '附件对话'
 
 
 def context_directories(paths, cwd):
@@ -490,7 +533,8 @@ def codex_turns(path, context=None, *, cache_info=None, read_state=None, inherit
     def message_input(raw, images, blocks, source, identities, timestamp):
         nonlocal current, started, seen
         text, images = _codex_request(raw, images, blocks=blocks, cache_info=cache_info)
-        if not _is_user(text, images):
+        labels = _codex_attachment_labels(raw)
+        if not _is_user(text, images or labels):
             return
         inputs = current.get('_inputs', []) if current is not None else []
         # Rollout 的输入与代理回显按轮内顺序对应。相同来源的两个不同 ID 仍是两次输入。
@@ -504,6 +548,8 @@ def codex_turns(path, context=None, *, cache_info=None, read_state=None, inherit
         if matched:
             matched['ids'].update(identities)
             matched['sources'].setdefault(source, (raw, images))
+            if labels and not matched.get('labels'):
+                matched['labels'] = labels
             return
         supplement = bool(active_turn_id and inputs)
         if current is None or (inputs and not supplement):
@@ -511,6 +557,8 @@ def codex_turns(path, context=None, *, cache_info=None, read_state=None, inherit
             turns.append(current)
             started = timestamp
         entry = dict(text=text, timestamp=timestamp, ids=set(identities), sources={source: (raw, images)})
+        if labels:
+            entry['labels'] = labels
         current.setdefault('_inputs', []).append(entry)
         if not supplement:
             current['text'] = text
@@ -671,6 +719,11 @@ def codex_turns(path, context=None, *, cache_info=None, read_state=None, inherit
                 turn['steps'][:0] = _bot_steps(raw)
             largest = max((refs for _, refs in sources.values()), key=len)
             media = list(dict.fromkeys((*images, *largest[len(images):])))
+            if index == 0 and entry.get('labels'):
+                labels = [label for label in entry['labels'] if not (media and label['kind'] == 'file'
+                          and mimetypes.guess_type(label['name'])[0] in INLINE_IMAGE_TYPES)]
+                if labels:
+                    turn['paths'] = labels
             offset = len(turn['images'])
             turn['images'].extend(media)
             if 'timeline' in entry:
@@ -682,7 +735,7 @@ def codex_turns(path, context=None, *, cache_info=None, read_state=None, inherit
         completion = turn.pop('_completion_reply', '')
         if not turn.pop('_phased', False):
             turn['reply'] = legacy or completion
-    return [turn for turn in turns if turn['text'] or turn['images']]
+    return [turn for turn in turns if turn['text'] or turn['images'] or turn.get('paths')]
 
 
 def claude_turns(path, context=None):
@@ -2250,6 +2303,8 @@ class DirectChat(AgyACP):
                    cancel=Event(), process=None, turn_id=None, window_scope=scope, steer_enabled=False,
                    steer_lock=Lock(), native_steer=None, steer_pending={}, codex_server=None,
                    started=monotonic())
+        if agent == 'codex' and thread_id is None and paths:
+            job['initial_thread_name'] = _codex_attachment_title(text)
         self.library.remember_binding(job)
         if aside:
             job['aside'] = aside
@@ -2292,15 +2347,19 @@ class DirectChat(AgyACP):
             job['worker'].start()
         return {'run_id': job['id']}
 
-    def _bind(self, job, thread_id, model=None, effort=None):
+    def _bind(self, job, thread_id, model=None, effort=None, *, title=None):
         with self.lock:
             if aside := job.get('aside'):
                 if aside['binding'] != self._aside_workspace_binding(aside['workspace']):
                     raise RunnerError(ASIDE_CHANGED)
                 self.asides.bind(aside, thread_id)
             job['thread_id'] = thread_id
+        label = safe_text(title).strip()[:180]
+        naming = {'title': label} if label else {}
+        if not label and job.get('initial_thread_name'):
+            naming['title_unconfirmed'] = True
         self._emit(job, 'thread', id=thread_id, agent=job['agent'], workspace=job['workspace'],
-                   model=model or job['model'], effort=effort or job['effort'], cwd=str(job['cwd']))
+                   model=model or job['model'], effort=effort or job['effort'], cwd=str(job['cwd']), **naming)
 
     def _set_context_usage(self, job, usage):
         if 'context_usage' not in job or job['context_usage'] != usage:
@@ -2566,7 +2625,8 @@ class DirectChat(AgyACP):
         def on_notification(method, params):
             nonlocal active_turn_id, finished
             if method == 'steep/session':
-                self._bind(job, params['thread_id'], params.get('model'), params.get('reasoning_effort'))
+                self._bind(job, params['thread_id'], params.get('model'), params.get('reasoning_effort'),
+                           title=params.get('title'))
             elif method == 'thread/tokenUsage/updated':
                 if params.get('threadId') not in (None, job['thread_id']):
                     return
@@ -2641,6 +2701,7 @@ class DirectChat(AgyACP):
                     developer_instructions=general_agent_instructions(),
                     approval_policy=native['approval_policy'] if native else 'never',
                     input_items=inputs, fast_mode=job['fast_mode'], cancel_before_turn=True,
+                    initial_thread_name=job.get('initial_thread_name'),
                     sandbox=sandbox, verify_sandbox=True, on_turn_ready=turn_ready,
                     verify_writable_roots=(job['directories'] if not native and (
                         permission != 'default' or job['directories']) else None),

@@ -287,6 +287,103 @@ await capture('light-reply-complete');
 root.dataset.theme = 'dark';
 replyFixture.remove();
 
+// 同一段消息混排网页、文件和普通代码。原文、路径、点击目标不随主题切换。
+const url = 'https://demo.feishu.cn/wiki/AbC123';
+const references = directTurn({
+  text: '帮我对照 ' + url + '（已更新）和附件，看看哪些字段需要调整。',
+  paths: [{path: 'docs/库存同步接口说明.docx', name: '库存同步接口说明.docx', kind: 'file'}],
+  reply: '按[最新字段说明](' + url + ')，`stock` 只传可售库存，冻结数量需要单独传。\n\n' +
+    '字段对照见[库存字段映射.xlsx](docs/库存字段映射.xlsx)，两处变更都已记入[12 月更新清单.md](docs/清单.md)。',
+}, previous);
+feed.append(references);
+const webRefs = [...references.querySelectorAll('.dsh-ext-link')];
+const chips = [...references.querySelectorAll('.dsh-file-ref')];
+const attachment = references.querySelector('.dsh-user-paths .dsh-context-name');
+const taskRefs = userBubble({account: 'app', text_plain: url}, [
+  {id: 'fixture', kind: 'file', title: '核对表.xlsx', local_path: 'docs/核对表.xlsx'},
+]);
+check(webRefs.length === 2 && webRefs.every(a => a.href === url && a.target === '_blank') &&
+  webRefs[0].textContent === url && webRefs[0].nextSibling.textContent.startsWith('（已更新）') &&
+  webRefs[1].textContent === '最新字段说明', '用户和回复的外链原文或目标错误');
+check(chips.length === 2 && chips[0].dataset.filePath === 'docs/库存字段映射.xlsx' &&
+  chips[1].dataset.filePath === 'docs/清单.md' && attachment, '附件或本地文件目标丢失');
+for (const theme of ['light', 'dark']) {
+  root.dataset.theme = theme;
+  root.dataset.style = 'suci';
+  const isLight = theme === 'light';
+  const blue = isLight ? 'rgb(9, 100, 208)' : 'rgb(134, 189, 249)';
+  const plainFile = chip => getComputedStyle(chip).color === blue &&
+    getComputedStyle(chip).borderTopWidth === '0px' && bg(chip) === 'rgba(0, 0, 0, 0)' &&
+    getComputedStyle(chip).textDecorationLine === 'none';
+  check(webRefs.every(a => getComputedStyle(a).color === blue && getComputedStyle(a).textDecorationLine === 'underline' &&
+    getComputedStyle(a).textDecorationColor === blue && getComputedStyle(a, '::after').color === blue),
+    '素瓷的外链、下划线和箭头应使用相同蓝色');
+  await waitFor(() => [...chips, attachment].every(chip => plainFile(chip) &&
+    getComputedStyle(chip.querySelector('.icon')).color === blue), '素瓷文件应为蓝色图标和文字，无边框或底色');
+  const sameInk = node => getComputedStyle(node).color === getComputedStyle(webRefs[1]).color &&
+    getComputedStyle(node).fontWeight === getComputedStyle(webRefs[1]).fontWeight;
+  check(chips.every(chip => sameInk(chip.querySelector('.dsh-file-name'))) && sameInk(attachment) &&
+    sameInk(webRefs[0]), '素瓷网页、文件名、附件的实际颜色和字重不一致');
+  check(bg(references.querySelector('code')) !== bg(chips[0]) &&
+    chips.every(chip => Math.abs(textTop(chip.querySelector('.dsh-file-name').firstChild) -
+      textTop(chips[0].parentElement.firstChild)) <= 0.5), '文件与代码未区分，或行内文件和正文基线不齐');
+  panel.scrollTop = panel.scrollHeight;
+  await capture('suci-links-' + theme);
+  const hoverBlue = isLight ? 'rgb(6, 78, 166)' : 'rgb(180, 216, 255)';
+  for (const target of [webRefs[1], chips[0]]) {
+    const rect = target.getBoundingClientRect();
+    await window.webkit.messageHandlers.chatUXSnapshot.postMessage({
+      mouse: 'move', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+    });
+    await waitFor(() => target.matches(':hover') && getComputedStyle(target).color === hoverBlue,
+      '素瓷网页和文件悬停颜色不一致');
+  }
+  await window.webkit.messageHandlers.chatUXSnapshot.postMessage({mouse: 'move', x: 8, y: 8});
+  await waitFor(() => chips.every(plainFile), '文件悬停结束后未恢复原色');
+  feed.append(taskRefs);
+  await waitFor(() => getComputedStyle(taskRefs.querySelector('a')).color === blue &&
+    plainFile(taskRefs.querySelector('.chat-files button')), '任务消息中的网页与文件样式不一致');
+  taskRefs.remove();
+  const sampleTable = markdown([
+    '| 文档 | 调整内容 | 依据 |', '|---|---|---|',
+    '| [9. 订单履约触发与库存预占链路.md](docs/订单.md) | 核对订单触发时点、分仓规则与库存占用，补充取消订单后的释放条件。 | `ab123456` / `cd987654` / `ef654321` |',
+    '| [10. 运输计划与排柜履约链路.md](docs/运输.md) | 补充运输计划、排柜和交接节点的异常处理。 | `ab456789` / `cd234567` |',
+  ].join('\n'), true);
+  references.querySelector('.direct-reply').append(sampleTable);
+  panel.scrollTop = panel.scrollHeight;
+  await capture('suci-table-files-' + theme);
+  const cells = [...sampleTable.querySelectorAll('td .dsh-file-ref')];
+  check(cells.length === 2 && cells.every(cell => {
+    const label = cell.querySelector('.dsh-file-name');
+    range.selectNodeContents(label);
+    return plainFile(cell) && sameInk(label) && cell.querySelector('.icon').getBoundingClientRect().right <= range.getClientRects()[0].left &&
+      new Set([...range.getClientRects()].map(rect => rect.top)).size <= 2;
+  }), '常用窗口中文档列挤压文件名或图标与文字重叠');
+  sampleTable.style.maxWidth = '310px';
+  check([...sampleTable.querySelectorAll('td code')].every(code => code.getClientRects().length === 1) &&
+    sampleTable.scrollWidth <= sampleTable.clientWidth + 1, '文件列不应挤断相邻的短版本号或撑开阅读区');
+  sampleTable.remove();
+  for (const other of ['moye', 'zimo']) {
+    root.dataset.style = other;
+    await waitFor(() => getComputedStyle(webRefs[0]).color === getComputedStyle(chips[0]).color &&
+      getComputedStyle(chips[0]).borderTopWidth === '0px', other + ' 受到素瓷的文件样式影响');
+  }
+}
+root.dataset.style = 'suci';
+const longName = 'inventory-field-mapping-'.repeat(4) + '核对表.xlsx';
+references.querySelector('.direct-reply').append(markdown('详见[' + longName + '](docs/details.xlsx)。', true));
+await capture('suci-links-narrow', 520, 720);
+const longLabel = references.querySelector('[data-file-path="docs/details.xlsx"] .dsh-file-name');
+const longChip = longLabel.parentElement.getBoundingClientRect();
+range.selectNodeContents(longLabel);
+const lines = [...range.getClientRects()];
+check(lines.length > 1 && lines.every(line => line.left >= longChip.left && line.right <= longChip.right + 1) &&
+  panel.scrollWidth <= panel.clientWidth + 1, '窄窗中的长文件名被截断或撑开了阅读列');
+range.selectNodeContents(longLabel.parentElement.nextSibling);
+check(Math.abs(range.getBoundingClientRect().top - lines.at(-1).top) <= 1, '句号没有跟在文件名末行');
+references.remove();
+root.dataset.style = 'moye';
+
 const resizer = $('#sidebar-resizer');
 const sidebar = $('.sidebar');
 key(resizer, 'Home');
@@ -332,4 +429,4 @@ $('#sidebar-settings').click();
 await waitFor(() => dialog.open && $('#settings-tab-roles'), '窄窗未打开设置');
 await capture('dark-settings-collapsed', 980, 660);
 checkSettingsRows();
-return [{case: 'appearance', status: '通过', evidence: '三主题、右侧消息气泡、明暗与系统信号、键盘、存储、草稿、工作区、宽表和流式文件链接与 PNG'}];
+return [{case: 'appearance', status: '通过', evidence: '三主题、右侧消息气泡、明暗与系统信号、键盘、存储、草稿、工作区、宽表、流式链接、素瓷网页与文件同色和悬停、窄窗长文件名和 PNG'}];
